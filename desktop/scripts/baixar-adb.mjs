@@ -18,8 +18,18 @@ if (!r.ok) throw new Error("Download falhou: " + r.status);
 const zip = join(vendor, "platform-tools.zip");
 writeFileSync(zip, Buffer.from(await r.arrayBuffer()));
 // o zip já tem a pasta platform-tools/
-if (process.platform === "win32") execFileSync("powershell", ["-NoProfile", "-Command", `Expand-Archive -Force '${zip}' '${vendor}'`], { stdio: "inherit" });
-else execFileSync("unzip", ["-q", "-o", zip, "-d", vendor], { stdio: "inherit" });
+if (process.platform === "win32") {
+  // o tar.exe do próprio Windows abre zip (o do Git, que pode vir antes no PATH, não);
+  // o Expand-Archive falha em alguns PowerShell, então o .NET fica de reserva
+  const tar = join(process.env.SystemRoot || "C:\\Windows", "System32", "tar.exe");
+  try {
+    execFileSync(tar, ["-xf", zip, "-C", vendor], { stdio: "inherit" });
+  } catch (e) {
+    console.log("tar.exe falhou (" + e.message + "); usando o .NET");
+    execFileSync("powershell", ["-NoProfile", "-Command",
+      `Add-Type -AssemblyName System.IO.Compression.FileSystem; [System.IO.Compression.ZipFile]::ExtractToDirectory('${zip}', '${vendor}')`], { stdio: "inherit" });
+  }
+} else execFileSync("unzip", ["-q", "-o", zip, "-d", vendor], { stdio: "inherit" });
 rmSync(zip);
 if (!existsSync(join(dest, "adb.exe"))) throw new Error("adb.exe não apareceu em " + dest);
 console.log("adb pronto em", dest);
