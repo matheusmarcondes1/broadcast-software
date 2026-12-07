@@ -1,0 +1,50 @@
+{
+  "name": "neurodynamics-broadcaster-desktop",
+  "productName": "NeuroDynamics Broadcaster",
+  "version": "0.1.0",
+  "description": "Liga o Broadcaster do celular ao computador: adb pelo cabo, OBS configurado sozinho, Lark no PC e gravações no OneDrive.",
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "main.cjs",
+  "author": "NeuroDynamics",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/desktop.test.cjs",
+    "adb": "node scripts/baixar-adb.mjs",
+    "dist:win": "node scripts/baixar-adb.mjs && electron-builder --win --x64 --publish never",
+    "dist:dir": "electron-builder --dir --publish never"
+  },
+  "dependencies": {
+    "ws": "^8.18.3"
+  },
+  "devDependencies": {
+    "electron": "^45.4.1",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "dev.neurodynamics.broadcaster.desktop",
+    "productName": "NeuroDynamics Broadcaster",
+    "copyright": "NeuroDynamics",
+    "directories": { "output": "release", "buildResources": "branding" },
+    "files": ["main.cjs", "preload.cjs", "src/**/*", "renderer/**/*", "branding/icon.png", "package.json"],
+    "extraResources": [
+      { "from": "vendor/platform-tools", "to": "platform-tools", "filter": ["**/*"] },
+      { "from": "vendor/apk", "to": "apk", "filter": ["*.apk"] }
+    ],
+    "asar": true,
+    "win": {
+      "icon": "branding/icon.png",
+      "target": [{ "target": "nsis", "arch": ["x64"] }, { "target": "portable", "arch": ["x64"] }]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "NeuroDynamics Broadcaster",
+      "artifactName": "Broadcaster-Desktop-Setup-${version}.${ext}"
+    },
+    "portable": { "artifactName": "Broadcaster-Desktop-Portatil-${version}.${ext}" }
+  }
+}
