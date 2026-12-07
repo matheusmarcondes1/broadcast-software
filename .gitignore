@@ -1,0 +1,28 @@
+# Android
+android/local.properties
+android/.gradle/
+android/.kotlin/
+**/build/
+*.iml
+.idea/
+captures/
+
+# Chaves e segredos (o CI recebe a keystore por variável de ambiente)
+*.jks
+*.keystore
+*.p12
+.env
+.env.*
+keystore.properties
+
+# Desktop
+desktop/node_modules/
+desktop/dist/
+desktop/out/
+desktop/vendor/platform-tools/
+
+# Registros brutos e dados pessoais nunca vão para o repositório
+*.btsnoop
+*.log
+om7-*.txt
+backups/
