@@ -1,0 +1,9 @@
+{
+  "name": "NeuroDynamics Broadcaster",
+  "short_name": "Broadcaster",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0B1210",
+  "theme_color": "#0B1210",
+  "icons": [{ "src": "/a/logos/simbolo.png", "sizes": "600x600", "type": "image/png" }]
+}
