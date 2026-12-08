@@ -15,6 +15,8 @@ import java.nio.ByteBuffer
  */
 class Mp4Recorder(
     val file: File,
+    /** quando a gravação vai direto para a galeria (MediaStore): o descritor aberto em "rw" */
+    private val fd: java.io.FileDescriptor? = null,
     private val videoFormat: MediaFormat?,
     private val audioFormat: MediaFormat?,
     private val withAudio: Boolean = true,
@@ -44,8 +46,8 @@ class Mp4Recorder(
         val a = aFormat
         if (withAudio && a == null) return
         try {
-            file.parentFile?.mkdirs()
-            val m = MediaMuxer(file.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            val m = if (fd != null) MediaMuxer(fd, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            else { file.parentFile?.mkdirs(); MediaMuxer(file.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4) }
             if (orientationHint != 0) m.setOrientationHint(orientationHint)
             vTrack = m.addTrack(v)
             if (withAudio && a != null) aTrack = m.addTrack(a)
@@ -109,7 +111,7 @@ class Mp4Recorder(
             try { if (started) m.stop() } catch (e: Exception) { Logs.e("Fechando a gravação", e) }
             try { m.release() } catch (_: Exception) {}
         }
-        if (bytes == 0L) { file.delete(); return null }
+        if (bytes == 0L) { if (fd == null) file.delete(); return null }
         Logs.i("Gravação salva: ${file.name} (${bytes / 1_000_000} MB, ${durationUs / 1_000_000} s)")
         return file
     }

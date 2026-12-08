@@ -3,11 +3,6 @@ package dev.neurodynamics.broadcaster.core
 import android.content.Context
 import android.os.Build
 import dev.neurodynamics.broadcaster.audio.LarkProfile
-import dev.neurodynamics.broadcaster.ptz.AutoDirector
-import dev.neurodynamics.broadcaster.ptz.Box
-import dev.neurodynamics.broadcaster.ptz.DEFAULT_BOARD
-import dev.neurodynamics.broadcaster.ptz.Scene
-import dev.neurodynamics.broadcaster.ptz.defaultScenes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -24,28 +19,27 @@ import kotlin.random.Random
 data class VideoSettings(
     /** null: a câmera traseira principal */
     val cameraId: String? = null,
-    /** captura em 4K (zoom digital sem perda até 2×) ou em 1080p (esquenta menos) */
+    /** captura em 4K (zoom sem perda até 2×) ou em 1080p (esquenta menos) */
     val capture4k: Boolean = true,
     val fps: Int = 30,
-    /** "16:9" ou "9:16" */
-    val format: String = "16:9",
-    /** -1: automático pela posição do aparelho; ou 0, 90, 180, 270 */
-    val rotation: Int = -1,
+    /** como o celular está preso no gimbal: "horizontal" (sai 16:9) ou "vertical" (sai 9:16) */
+    val orientation: String = "horizontal",
+    /** a imagem saiu de cabeça para baixo: gira 180° */
+    val flip: Boolean = false,
     val exposure: Int = 0,
     val aeLock: Boolean = false,
     val awbLock: Boolean = false,
-    /** foco e exposição seguem o que está no ar */
-    val focusFollows: Boolean = true,
-    /** 0 lento … 1 rápido */
-    val smoothness: Float = 0.45f,
-    val leadRoom: Boolean = true,
     val maxZoom: Float = 4f,
-    val tracking: Boolean = true,
-)
+    /** cai para 1080p sozinho quando o celular esquenta (fora da gravação e da live) */
+    val thermalSaver: Boolean = true,
+) {
+    val format: String get() = if (orientation == "vertical") "9:16" else "16:9"
+}
 
 @Serializable
 data class StreamSettings(
     val bitrateKbps: Int = 8000,
+    /** nunca vai no estado: só o celular conhece a chave */
     val youtubeKey: String = "",
     val rtmpUrl: String = "rtmp://a.rtmp.youtube.com/live2",
 )
@@ -53,16 +47,26 @@ data class StreamSettings(
 @Serializable
 data class RecordSettings(val bitrateKbps: Int = 16000)
 
+/** Um microfone: o do celular ou um transmissor do Lark. */
+@Serializable
+data class MicSettings(
+    val muted: Boolean = false,
+    val gainDb: Float = 0f,
+    /** corta os graves abaixo de 80 Hz (vento, ar-condicionado, pancadas na mesa) */
+    val highPass: Boolean = true,
+    /** porta de ruído: fecha o microfone quando ninguém fala nele */
+    val gate: Boolean = false,
+)
+
 @Serializable
 data class AudioSettings(
-    /** auto (USB quando houver), interno ou usb */
-    val source: String = "auto",
-    /** mix (os dois mics juntos), estereo, mic1, mic2 */
-    val routing: String = "mix",
-    /** o Mic 1 chega no canal direito (o assistente descobre) */
+    val phone: MicSettings = MicSettings(),
+    val lark1: MicSettings = MicSettings(),
+    val lark2: MicSettings = MicSettings(),
+    /** o TX1 chega no canal direito do receptor (o assistente descobre) */
     val swap: Boolean = false,
-    val gainDb: List<Float> = listOf(0f, 0f),
-    val muted: List<Boolean> = listOf(false, false),
+    /** com o Lark no USB, também capta o microfone do celular (nem todo aparelho deixa) */
+    val phoneWithLark: Boolean = false,
     val masterMuted: Boolean = false,
     val masterGainDb: Float = 0f,
     val muteOnCover: Boolean = true,
@@ -70,22 +74,64 @@ data class AudioSettings(
     val bitrateKbps: Int = 160,
 )
 
+/** Uma cena: para onde o gimbal aponta e quanto de zoom. Definidas no estúdio do computador. */
+@Serializable
+data class Scene(
+    val id: String,
+    val name: String,
+    /** graus, a partir do centro calibrado (direita positiva) */
+    val yaw: Float = 0f,
+    /** graus, a partir do centro calibrado (para cima positivo) */
+    val pitch: Float = 0f,
+    val zoom: Float = 1f,
+    /** o centro do recorte no quadro (0..1), para ajustes finos sem mexer o gimbal */
+    val cx: Float = 0.5f,
+    val cy: Float = 0.5f,
+    val transitionMs: Int = 2000,
+    /** false: só o zoom muda (o gimbal fica onde está) */
+    val useGimbal: Boolean = true,
+)
+
+/** Um passo de um movimento programado. */
+@Serializable
+data class MoveStep(val yaw: Float, val pitch: Float, val zoom: Float = 1f, val ms: Int = 3000, val holdMs: Int = 0)
+
+/** Um movimento programado no estúdio: uma sequência de posições. */
+@Serializable
+data class Move(val id: String, val name: String, val steps: List<MoveStep>, val loop: Boolean = false)
+
 @Serializable
 data class CoverText(val title: String, val subtitle: String = "")
 
+/**
+ * Um fundo das telas: gerado no celular (com a paleta da marca) ou uma
+ * imagem enviada pelo estúdio (feita no DaVinci, por exemplo).
+ */
+@Serializable
+data class Background(
+    val id: String,
+    val name: String,
+    /** "gerado" ou "imagem" */
+    val kind: String = "gerado",
+    /** gerado: campo, grade, ondas, orbita, chapado */
+    val style: String = "campo",
+    /** a família de cor da marca (cortex, retina, nexo, ion, ritmo, iris, sulco) */
+    val family: String = "cortex",
+    /** imagem: o arquivo guardado no celular */
+    val file: String? = null,
+)
+
 @Serializable
 data class CoverSettings(
-    /** o papel de parede de vidro da marca (slug) */
-    val wallpaper: String = "canelado-synapse",
-    /** fundo dos cartões: "wallpaper" (com véu chapado) ou "cor" (Cortex) */
-    val cardBackground: String = "wallpaper",
+    val background: String = "sinapse",
     val texts: Map<String, CoverText> = mapOf(
-        "voltamos" to CoverText("Voltamos já"),
         "comeca" to CoverText("Começa em instantes"),
+        "voltamos" to CoverText("Voltamos já"),
         "intervalo" to CoverText("Intervalo", "Voltamos em alguns minutos"),
-        "encerramento" to CoverText("Obrigado", "NeuroDynamics"),
+        "encerramento" to CoverText("Obrigado por assistir", "NeuroDynamics"),
         "texto" to CoverText("", ""),
     ),
+    val uploaded: List<Background> = emptyList(),
     val logoBug: Boolean = false,
     val fadeMs: Int = 600,
 )
@@ -93,26 +139,49 @@ data class CoverSettings(
 @Serializable
 data class LowerThird(val name: String, val role: String = "")
 
+/** Como a tarja de nome aparece. */
+@Serializable
+data class LowerThirdStyle(
+    /** a família de cor do traço e do cartão */
+    val family: String = "cortex",
+    /** "esquerda" ou "centro" */
+    val position: String = "esquerda",
+)
+
+@Serializable
+data class GimbalSettings(
+    /** o nome anunciado do gimbal (OM7-…), para reconectar sozinho; o endereço BLE nunca é guardado */
+    val device: String? = null,
+    val autoConnect: Boolean = true,
+    /** a velocidade máxima do joystick (0..1 de 90°/s) */
+    val speed: Float = 0.55f,
+    val invertPitch: Boolean = false,
+)
+
 @Serializable
 data class Settings(
     val deviceName: String = Build.MODEL ?: "Broadcaster",
     /** o PIN do controle (vai no QR) */
     val pin: String = Random.nextInt(100000, 999999).toString(),
-    val scenes: List<Scene> = defaultScenes(),
-    val board: Box = DEFAULT_BOARD,
-    val auto: AutoDirector = AutoDirector(),
     val video: VideoSettings = VideoSettings(),
     val stream: StreamSettings = StreamSettings(),
     val record: RecordSettings = RecordSettings(),
     val audio: AudioSettings = AudioSettings(),
     val covers: CoverSettings = CoverSettings(),
     val lowerThirds: List<LowerThird> = emptyList(),
-    /** a pasta de mídia ativa (caminho relativo, "2026/2026-09-24 Nome") */
-    val activePasta: String? = null,
-    /** a publicação do Studio escolhida (id) */
-    val studioPub: String? = null,
-    /** entrou com a conta do SOMA ou escolheu seguir sem conta */
+    val lowerThirdStyle: LowerThirdStyle = LowerThirdStyle(),
+    val scenes: List<Scene> = defaultScenes(),
+    val moves: List<Move> = emptyList(),
+    val gimbal: GimbalSettings = GimbalSettings(),
+    /** já passou pela tela de entrada */
     val onboarded: Boolean = false,
+)
+
+/** As cenas de partida: o plano aberto, o médio e o fechado, com o gimbal no centro. */
+fun defaultScenes(): List<Scene> = listOf(
+    Scene("geral", "Plano geral", zoom = 1f, transitionMs = 2000),
+    Scene("medio", "Plano médio", zoom = 1.6f, transitionMs = 1800),
+    Scene("fechado", "Plano fechado", zoom = 2.4f, transitionMs = 1600),
 )
 
 val json = Json {
@@ -124,7 +193,7 @@ val json = Json {
 
 /** As configurações, salvas em JSON no armazenamento do app. */
 class SettingsStore(context: Context) {
-    private val file = File(context.filesDir, "settings.json")
+    private val file = File(context.filesDir, "settings-v2.json")
     private val scope = CoroutineScope(Dispatchers.IO)
     private var saveJob: Job? = null
     private val _flow = MutableStateFlow(load())
@@ -146,7 +215,7 @@ class SettingsStore(context: Context) {
         saveJob = scope.launch {
             delay(400)
             try {
-                val tmp = File(file.parentFile, "settings.json.tmp")
+                val tmp = File(file.parentFile, "settings-v2.json.tmp")
                 tmp.writeText(json.encodeToString(Settings.serializer(), next))
                 tmp.renameTo(file)
             } catch (e: Exception) {

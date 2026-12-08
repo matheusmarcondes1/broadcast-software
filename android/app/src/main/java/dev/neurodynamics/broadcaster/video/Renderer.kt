@@ -50,10 +50,19 @@ class Renderer(private val context: Context, private val overlays: Overlays) {
     private var lastRenderNs = 0L
     private var lastTs = 0L
 
-    /** Os graus para pôr o buffer da câmera de pé. */
+    /**
+     * Os graus (sentido horário) aplicados sobre a imagem que a câmera entrega.
+     * A matriz do SurfaceTexture já põe a imagem de pé na posição natural do
+     * aparelho (retrato); isto gira o resto, conforme o celular está no gimbal.
+     */
     @Volatile var rotation = 0
-    /** A proporção do quadro de pé (largura/altura), para a análise. */
+    /** A proporção do quadro de pé (largura/altura). */
     @Volatile var frameAspect = 16f / 9f
+    /** A imagem que sai da matriz da câmera é em pé (retrato)? Descoberto no primeiro quadro. */
+    @Volatile var naturalPortrait: Boolean? = null
+        private set
+    /** Avisa quando descobre (ou muda) a orientação natural da imagem. */
+    @Volatile var onNaturalOrientation: ((Boolean) -> Unit)? = null
     /** O recorte da câmera no instante (o diretor anda a cada quadro). */
     @Volatile var cropProvider: (Long) -> Box = { Box.FULL }
     /** Mostrar a câmera inteira na tela do celular (em vez do programa). */
@@ -106,15 +115,19 @@ class Renderer(private val context: Context, private val overlays: Overlays) {
     @Volatile var stingPlaying = false
         private set
 
-    // leituras
-    private var analysisFbo: Fbo? = null
-    private val analysisBufs = arrayOfNulls<ByteBuffer>(2)
-    private var analysisIdx = 0
-    private val analysisBusy = AtomicBoolean(false)
-    private var lastAnalysisNs = 0L
-    /** Recebe a câmera inteira, de pé, em RGBA (linha 0 = topo), ~10 vezes por segundo. */
-    @Volatile var onAnalysis: ((ByteBuffer, Int, Int, Long) -> Unit)? = null
-    @Volatile var analysisIntervalMs = 100
+    // leituras: a câmera inteira (para o estúdio), sem o recorte e sem as telas
+    private var camJpegFbo: Fbo? = null
+    private var camJpegBuf: ByteBuffer? = null
+    private val camJpegBusy = AtomicBoolean(false)
+    private var lastCamJpegNs = 0L
+    /** Recebe a câmera inteira em JPEG pequeno. null: não gera. */
+    @Volatile var onCameraJpeg: ((ByteArray) -> Unit)? = null
+    @Volatile var cameraJpegIntervalMs = 250
+    /** O lado maior das prévias em JPEG. */
+    @Volatile var jpegLong = 640
+
+    // a foto pedida (lida no próximo quadro da câmera, no tamanho todo)
+    @Volatile private var photoCb: ((Bitmap?) -> Unit)? = null
 
     private var jpegFbo: Fbo? = null
     private var jpegBuf: ByteBuffer? = null
@@ -219,11 +232,14 @@ class Renderer(private val context: Context, private val overlays: Overlays) {
         fadeMs = max(1, fade)
     }
 
-    fun setLowerThird(name: String?, role: String) {
+    private var ltCenter = false
+
+    fun setLowerThird(name: String?, role: String, style: dev.neurodynamics.broadcaster.core.LowerThirdStyle) {
         if (name.isNullOrBlank()) { handler.post { if (ltOn) { ltOn = false; ltChangeNs = System.nanoTime() } }; return }
         val w = outW; val h = outH
         bg.execute {
-            val bmp = overlays.lowerThird(name, role, w, h)
+            val bmp = overlays.lowerThird(name, role, style, w, h)
+            ltCenter = style.position == "centro"
             handler.post {
                 if (ltTex != 0) deleteTexture(ltTex)
                 ltTex = bitmapTexture(bmp); ltW = bmp.width; ltH = bmp.height; bmp.recycle()
@@ -280,6 +296,9 @@ class Renderer(private val context: Context, private val overlays: Overlays) {
             return
         }
         cameraTexture.getTransformMatrix(stM)
+        // a matriz troca os eixos? Então a imagem que ela entrega é em pé (o buffer é deitado)
+        val portrait = abs(stM[1]) > abs(stM[0])
+        if (naturalPortrait != portrait) { naturalPortrait = portrait; onNaturalOrientation?.invoke(portrait) }
         haveCamera = true
         val now = System.nanoTime()
         lastCamNs = now
@@ -337,7 +356,8 @@ class Renderer(private val context: Context, private val overlays: Overlays) {
             streamSurf?.let { present(it, ts) { streamSurf = null } }
             recordSurf?.let { present(it, ts) { recordSurf = null } }
             previewSurf?.let { drawPreview(it, fb) }
-            readAnalysis(now)
+            readCameraJpeg(now)
+            readPhoto()
             readJpeg(fb, now)
             countFps(now)
         } catch (e: Exception) {
@@ -368,8 +388,8 @@ class Renderer(private val context: Context, private val overlays: Overlays) {
         if (a <= 0f) return
         val unit = min(outW, outH) / 1080f
         val margin = 72f * unit
-        val x = margin - (1f - a) * 40f * unit
-        val y = outH - margin * (if (outH > outW) 3.2f else 1.6f) - ltH
+        val x = (if (ltCenter) (outW - ltW) / 2f else margin) - (if (ltCenter) 0f else (1f - a) * 40f * unit)
+        val y = outH - margin * (if (outH > outW) 3.2f else 1.6f) - ltH + (if (ltCenter) (1f - a) * 24f * unit else 0f)
         tex2d.draw(ltTex, TexMath.plain(true), TexMath.placeRect(x, y, ltW.toFloat(), ltH.toFloat(), outW.toFloat(), outH.toFloat()), a)
     }
 
@@ -424,29 +444,73 @@ class Renderer(private val context: Context, private val overlays: Overlays) {
         egl.makeCurrentOffscreen()
     }
 
-    private fun readAnalysis(now: Long) {
-        val cb = onAnalysis ?: return
-        if (!haveCamera || now - lastAnalysisNs < analysisIntervalMs * 1_000_000L) return
-        if (!analysisBusy.compareAndSet(false, true)) return
-        lastAnalysisNs = now
-        val long = 480
-        val (w, h) = if (frameAspect >= 1f) long to even(long / frameAspect) else even(long * frameAspect) to long
-        var f = analysisFbo
-        if (f == null || f.width != w || f.height != h) { f?.release(); f = Fbo(w, h); analysisFbo = f }
+    private fun longSide(aspect: Float, long: Int): Pair<Int, Int> =
+        if (aspect >= 1f) long to even(long / aspect) else even(long * aspect) to long
+
+    private fun readCameraJpeg(now: Long) {
+        val cb = onCameraJpeg ?: return
+        if (!haveCamera || now - lastCamJpegNs < cameraJpegIntervalMs * 1_000_000L) return
+        if (!camJpegBusy.compareAndSet(false, true)) return
+        lastCamJpegNs = now
+        val (w, h) = longSide(frameAspect, jpegLong)
+        var f = camJpegFbo
+        if (f == null || f.width != w || f.height != h) { f?.release(); f = Fbo(w, h); camJpegFbo = f }
         egl.makeCurrentOffscreen()
         f.bind()
         GLES20.glDisable(GLES20.GL_BLEND)
         oes.draw(camTex, TexMath.mul(stM, TexMath.cameraCrop(Box.FULL, rotation, readOrder = true)))
-        analysisIdx = (analysisIdx + 1) % 2
-        var buf = analysisBufs[analysisIdx]
-        if (buf == null || buf.capacity() != w * h * 4) { buf = ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder()); analysisBufs[analysisIdx] = buf }
+        var buf = camJpegBuf
+        if (buf == null || buf.capacity() != w * h * 4) { buf = ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder()); camJpegBuf = buf }
         buf!!.rewind()
         GLES20.glReadPixels(0, 0, w, h, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, buf)
         val b = buf
-        val tsMs = now / 1_000_000L
         readers.execute {
-            try { b.rewind(); cb(b, w, h, tsMs) } catch (e: Exception) { Logs.e("Análise", e) } finally { analysisBusy.set(false) }
+            try { cb(compress(b, w, h, 66)) } catch (e: Exception) { Logs.e("Prévia da câmera", e) } finally { camJpegBusy.set(false) }
         }
+    }
+
+    /** A foto: a câmera inteira, de pé, no tamanho do quadro (até 4K). */
+    fun takePhoto(cb: (Bitmap?) -> Unit) { photoCb = cb }
+
+    private fun readPhoto() {
+        val cb = photoCb ?: return
+        photoCb = null
+        if (!haveCamera) { bg.execute { cb(null) }; return }
+        val (w, h) = longSide(frameAspect, min(4096, max(cameraW, cameraH)))
+        try {
+            val f = Fbo(w, h)
+            egl.makeCurrentOffscreen()
+            f.bind()
+            GLES20.glDisable(GLES20.GL_BLEND)
+            oes.draw(camTex, TexMath.mul(stM, TexMath.cameraCrop(Box.FULL, rotation, readOrder = true)))
+            val buf = ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder())
+            GLES20.glReadPixels(0, 0, w, h, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, buf)
+            f.release()
+            bg.execute {
+                try {
+                    buf.rewind()
+                    val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                    bmp.copyPixelsFromBuffer(buf)
+                    cb(bmp)
+                } catch (e: Exception) { Logs.e("Foto", e); cb(null) }
+            }
+        } catch (e: Exception) {
+            Logs.e("Foto", e); bg.execute { cb(null) }
+        }
+    }
+
+    /** O tamanho do buffer da câmera (para a foto no tamanho todo). */
+    @Volatile var cameraW = 3840
+    @Volatile var cameraH = 2160
+
+    private fun compress(b: ByteBuffer, w: Int, h: Int, q: Int): ByteArray {
+        b.rewind()
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        bmp.copyPixelsFromBuffer(b)
+        val out = ByteArrayOutputStream(64 * 1024)
+        bmp.compress(Bitmap.CompressFormat.JPEG, q, out)
+        bmp.recycle()
+        return out.toByteArray()
     }
 
     private fun readJpeg(fb: Fbo, now: Long) {
@@ -454,7 +518,7 @@ class Renderer(private val context: Context, private val overlays: Overlays) {
         if (now - lastJpegNs < jpegIntervalMs * 1_000_000L) return
         if (!jpegBusy.compareAndSet(false, true)) return
         lastJpegNs = now
-        val (w, h) = if (outW >= outH) 640 to even(640f * outH / outW) else even(640f * outW / outH) to 640
+        val (w, h) = longSide(outW.toFloat() / outH, jpegLong)
         var f = jpegFbo
         if (f == null || f.width != w || f.height != h) { f?.release(); f = Fbo(w, h); jpegFbo = f }
         egl.makeCurrentOffscreen()
@@ -467,13 +531,7 @@ class Renderer(private val context: Context, private val overlays: Overlays) {
         val b = buf
         bg.execute {
             try {
-                b.rewind()
-                val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-                bmp.copyPixelsFromBuffer(b)
-                val out = ByteArrayOutputStream(64 * 1024)
-                bmp.compress(Bitmap.CompressFormat.JPEG, 68, out)
-                bmp.recycle()
-                cb(out.toByteArray())
+                cb(compress(b, w, h, 68))
             } catch (e: Exception) {
                 Logs.e("Prévia", e)
             } finally {
@@ -498,7 +556,7 @@ class Renderer(private val context: Context, private val overlays: Overlays) {
                 stopSting()
                 listOfNotNull(streamSurf, recordSurf, previewSurf).forEach { egl.releaseSurface(it) }
                 streamSurf = null; recordSurf = null; previewSurf = null
-                program?.release(); analysisFbo?.release(); jpegFbo?.release()
+                program?.release(); camJpegFbo?.release(); jpegFbo?.release()
                 listOfNotNull(cover, prevCover).forEach { deleteTexture(it.tex) }
                 deleteTexture(ltTex); deleteTexture(logoTex); deleteTexture(stingTex)
                 cameraTexture.release()
