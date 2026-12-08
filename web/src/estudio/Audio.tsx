@@ -105,7 +105,7 @@ export function Audio() {
             <span className="text-nevoa">Redução de ruído</span>
             <Segmented label="Redução de ruído do Lark" value={String(lark.noise)} onChange={(v) => cmd("lark.profile", { profile: { ...lark, noise: Number(v) } })} options={[{ value: "-1", label: "Sem" }, { value: "0", label: "Baixa" }, { value: "1", label: "Média" }, { value: "2", label: "Alta" }]} />
             <span className="text-nevoa">Equalização</span>
-            <Segmented label="Equalização do Lark" value={String(lark.eq)} onChange={(v) => cmd("lark.profile", { profile: { ...lark, eq: Number(v) } })} options={[{ value: "0", label: "Natural" }, { value: "1", label: "Voz" }, { value: "2", label: "Brilho" }]} />
+            <Segmented label="Equalização do Lark" value={String(lark.eq)} onChange={(v) => cmd("lark.profile", { profile: { ...lark, eq: Number(v) } })} options={[{ value: "1", label: "Equilibrada" }, { value: "2", label: "Grave" }, { value: "3", label: "Brilhante" }]} />
           </div>
           <div className="flex gap-2">
             <Button variant="fantasma" size="sm" onClick={() => cmd("lark.identify", { on: true })}>Piscar os transmissores</Button>

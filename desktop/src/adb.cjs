@@ -2,7 +2,8 @@
 // do Broadcaster (8080 controle, 8554 RTSP) para 127.0.0.1 do computador.
 "use strict";
 const { execFile } = require("node:child_process");
-const { existsSync } = require("node:fs");
+const fs = require("node:fs");
+const { existsSync } = fs;
 const path = require("node:path");
 const { EventEmitter } = require("node:events");
 
@@ -91,10 +92,30 @@ class Adb extends EventEmitter {
     try { out = await this.run(["-s", s.serial, "install", "-r", apk], 180000); }
     catch (e) { out = (e.stdout || "") + (e.stderr || e.message || ""); }
     if (/INSTALL_FAILED_UPDATE_INCOMPATIBLE|signatures do not match/i.test(out)) {
-      throw new Error("O app instalado foi assinado com outra chave, e o Android não deixa atualizar por cima. Antes de desinstalar (isso apaga as gravações que ficam no app), copie tudo para o OneDrive. O Desktop nunca desinstala sozinho.");
+      throw Object.assign(new Error("O app que está no celular foi assinado com outra chave, e o Android não deixa atualizar por cima. Não desinstale ainda: desinstalar apaga o que estiver guardado dentro do app antigo. Confira e copie antes (veja docs/TESTE.md). O Desktop nunca desinstala sozinho."), { code: "assinatura" });
     }
     if (!/Success/.test(out)) throw new Error(out.trim() || "A instalação não confirmou");
     return out.trim();
+  }
+
+  /**
+   * Copia para [dest] tudo o que a versão antiga do app guardava na pasta
+   * dele (Android/data/…/files): gravações, fotos e termos. Só lê; nada é
+   * apagado no celular. Confere que chegaram todos os arquivos.
+   */
+  async pullOld(dest) {
+    const s = this.state.active; if (!s) throw new Error("Nenhum celular no cabo");
+    const dir = `/sdcard/Android/data/${PACKAGE}/files`;
+    const list = await this.run(["-s", s.serial, "shell", "find", dir, "-type", "f"]).catch(() => "");
+    const remote = list.split(/\r?\n/).map((l) => l.trim()).filter((l) => l.startsWith("/"));
+    if (!remote.length) return { files: 0, bytes: 0, dest: null };
+    fs.mkdirSync(dest, { recursive: true });
+    await this.run(["-s", s.serial, "pull", dir + "/.", dest], 6 * 3600 * 1000);
+    const local = [];
+    const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else local.push(fs.statSync(p).size); } };
+    walk(dest);
+    if (local.length < remote.length) throw new Error(`Chegaram ${local.length} de ${remote.length} arquivos. Nada foi apagado no celular; tente de novo.`);
+    return { files: local.length, bytes: local.reduce((a, b) => a + b, 0), dest };
   }
 
   async launch() {

@@ -1,10 +1,12 @@
 // NeuroDynamics Broadcaster — Desktop (Windows).
-// Liga o celular pelo cabo (adb) ou pela rede, configura o OBS, cuida do Lark
-// no PC e leva as gravações para a pasta Mídia do OneDrive.
+// Liga o celular pelo cabo (adb) ou pela rede e abre o estúdio que o próprio
+// celular serve; cuida do OBS, do Lark no PC e leva as gravações para a
+// pasta Mídia do OneDrive.
 "use strict";
 const { app, BrowserWindow, ipcMain, dialog, session, shell, Menu } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");
+const { fileURLToPath } = require("node:url");
 const { Adb } = require("./src/adb.cjs");
 const { Discovery } = require("./src/discovery.cjs");
 const { Phone } = require("./src/phone.cjs");
@@ -12,49 +14,110 @@ const { Obs } = require("./src/obs.cjs");
 const onedrive = require("./src/onedrive.cjs");
 
 const LARK_VENDOR = 0x3547;
+const RENDERER_DIR = path.join(__dirname, "renderer");
+const LOCAL_PAGE = path.join(RENDERER_DIR, "computador.html");
+/** Quanto tempo o estúdio espera o celular voltar antes de trocar pela página de conexão. */
+const LOST_MS = 20000;
 let win = null;
 
 /* ---------------- configuração ---------------- */
-const cfgFile = () => path.join(app.getPath("userData"), "config.json");
+const userFile = (n) => path.join(app.getPath("userData"), n);
 const defaults = { obs: { host: "127.0.0.1", port: 4455, password: "" }, mediaRoot: null, autoSync: true, larkOnPc: false, larkDelayMs: 400, network: null, autoObs: true };
 let cfg = defaults;
-function loadCfg() { try { cfg = Object.assign({}, defaults, JSON.parse(fs.readFileSync(cfgFile(), "utf8"))); } catch { cfg = Object.assign({}, defaults); } if (!cfg.mediaRoot) cfg.mediaRoot = onedrive.guessMediaRoot(); }
-function saveCfg() { fs.mkdirSync(path.dirname(cfgFile()), { recursive: true }); fs.writeFileSync(cfgFile(), JSON.stringify(cfg, null, 2)); }
+function loadCfg() { try { cfg = Object.assign({}, defaults, JSON.parse(fs.readFileSync(userFile("config.json"), "utf8"))); } catch { cfg = Object.assign({}, defaults); } if (!cfg.mediaRoot) cfg.mediaRoot = onedrive.guessMediaRoot(); }
+function saveCfg() { fs.mkdirSync(path.dirname(userFile("config.json")), { recursive: true }); fs.writeFileSync(userFile("config.json"), JSON.stringify(cfg, null, 2)); }
+
+/** O que já foi copiado para este computador: se a pessoa apagar ou mover no PC, não volta. */
+let copied = new Set();
+function loadCopied() { try { copied = new Set(JSON.parse(fs.readFileSync(userFile("copiados.json"), "utf8"))); } catch { copied = new Set(); } }
+let copiedTimer = null;
+function saveCopied() {
+  clearTimeout(copiedTimer);
+  copiedTimer = setTimeout(() => { try { fs.writeFileSync(userFile("copiados.json"), JSON.stringify([...copied])); } catch (e) { log("Não deu para guardar a lista de copiados: " + e.message, "aviso"); } }, 500);
+}
 
 /* ---------------- estado ---------------- */
 const S = {
   adb: { available: false, devices: [], active: null, error: null },
   discovered: [],
-  link: null,          // { mode: "usb" | "rede", base, name, version }
-  phoneState: null,    // o EngineState do celular (resumido)
-  phoneError: null,
-  appVersion: null,
+  link: null,          // { mode: "usb" | "rede", base, name }
+  phone: null,         // o resumo do estado do celular
+  phoneError: null,    // "pin" | texto
+  appVersion: null,    // a versão do app instalado no celular (pelo cabo)
   apk: null,           // o APK que veio no instalador
   obs: { connected: false, error: null, status: null, setup: null },
   sync: { running: false, progress: null, last: null, error: null },
+  view: "local",       // "local" (esta página) | "estudio" (a do celular)
+  // a versão antiga do app (protocolo 1, outra chave): o que ela guardava é copiado antes de desinstalar
+  antigo: { conflito: false, copiando: false, copia: null, erro: null },
 };
 const logs = [];
 function log(msg, kind = "info") {
   const l = { t: Date.now(), msg, kind };
   logs.push(l); if (logs.length > 500) logs.shift();
-  win && win.webContents.send("log", l);
+  send("log", l);
 }
+function send(ch, v) { if (win && !win.isDestroyed()) win.webContents.send(ch, v); }
 let pushTimer = null;
 function push() {
   if (pushTimer) return;
-  pushTimer = setTimeout(() => { pushTimer = null; win && win.webContents.send("state", view()); }, 50);
+  pushTimer = setTimeout(() => { pushTimer = null; send("state", view()); }, 50);
 }
-function view() { return Object.assign({}, S, { cfg: Object.assign({}, cfg, { obs: Object.assign({}, cfg.obs, { password: cfg.obs.password ? "••••" : "" }) }), logs: logs.slice(-200) }); }
+/** O que a janela vê: sem a senha do OBS e sem o token da rede. */
+function view() {
+  return Object.assign({}, S, {
+    cfg: Object.assign({}, cfg, { obs: Object.assign({}, cfg.obs, { password: cfg.obs.password ? "••••" : "" }), network: cfg.network ? { ip: cfg.network.ip } : null }),
+    link: S.link && { mode: S.link.mode, base: S.link.base, name: S.link.name },
+    logs: logs.slice(-200),
+    version: app.getVersion(),
+  });
+}
+
+/* ---------------- a janela: esta página ou o estúdio do celular ---------------- */
+let stayLocal = false;     // a pessoa voltou para a conexão: o estúdio não abre sozinho
+let lostSince = null;
+
+const phoneOrigin = () => (S.link ? new URL(S.link.base).origin : null);
+
+function isLocalUrl(u) {
+  if (!u || !u.startsWith("file:")) return false;
+  try {
+    const p = path.resolve(fileURLToPath(u.split("#")[0]));
+    const rel = path.relative(RENDERER_DIR, p);
+    return !!rel && !rel.startsWith("..") && !path.isAbsolute(rel);
+  } catch { return false; }
+}
+function isPhoneUrl(u) {
+  const o = phoneOrigin();
+  try { return !!o && new URL(u).origin === o; } catch { return false; }
+}
+
+function openLocal(stay = false) {
+  if (stay) stayLocal = true;
+  S.view = "local"; lostSince = null;
+  if (win) win.loadFile(LOCAL_PAGE).catch(() => {});
+  push();
+}
+function openStudio() {
+  if (!S.link || !win) return;
+  stayLocal = false; lostSince = null;
+  S.view = "estudio";
+  const token = S.link.mode === "rede" && S.link.token ? "#token=" + encodeURIComponent(S.link.token) : "";
+  win.loadURL(`${S.link.base}/estudio${token}`).catch(() => {});
+  push();
+}
 
 /* ---------------- celular ---------------- */
 let phone = null;
 const adb = new Adb(process.resourcesPath);
 const disco = new Discovery();
 
-function usePhone(link, token) {
-  S.link = link;
-  phone = link ? new Phone(link.base, token) : null;
-  S.phoneState = null; S.phoneError = null;
+function usePhone(link) {
+  const changed = (S.link && S.link.base) !== (link && link.base);
+  S.link = link ? { mode: link.mode, base: link.base, name: link.name, token: link.token || null } : null;
+  phone = link ? new Phone(link.base, link.token || null) : null;
+  S.phone = null; S.phoneError = null;
+  if (changed) { stayLocal = false; if (S.view === "estudio") openLocal(); }
   push();
 }
 
@@ -74,30 +137,57 @@ disco.on("error", (e) => log("Descoberta na rede: " + e.message, "aviso"));
 
 function tryNetwork() {
   if (S.link && S.link.mode === "usb") return;
+  if (process.env.BROADCASTER_PHONE) {
+    // desenvolvimento: um celular (ou o simulador do web/mock) num endereço fixo
+    if (!S.link) usePhone({ mode: "rede", base: process.env.BROADCASTER_PHONE, name: "Simulador", token: process.env.BROADCASTER_TOKEN || null });
+    return;
+  }
   if (!cfg.network) return;
   const d = S.discovered.find((x) => x.ip === cfg.network.ip);
   const ip = d ? d.ip : cfg.network.ip;
   if (S.link && S.link.base === `http://${ip}:8080`) return;
-  usePhone({ mode: "rede", base: `http://${ip}:8080`, name: d ? d.name : ip }, cfg.network.token);
+  usePhone({ mode: "rede", base: `http://${ip}:8080`, name: d ? d.name : ip, token: cfg.network.token });
+}
+
+/** O resumo do estado do celular (protocolo 2) que esta página e o OBS usam. */
+function summary(st) {
+  const d = st.device || {};
+  return {
+    name: d.name, version: d.version, protocol: d.protocol, battery: d.battery, charging: d.charging, temperature: d.temperature,
+    ip: d.ip, usb: d.usb, freeBytes: d.freeBytes, rtspPort: d.rtspPort || 8554,
+    record: { active: !!(st.record && st.record.active), seconds: (st.record && st.record.seconds) || 0 },
+    live: { state: (st.live && st.live.state) || "parado", seconds: (st.live && st.live.seconds) || 0 },
+    rtspClients: st.rtspClients || 0,
+    people: (st.people || []).length,
+    orientation: st.video && st.video.orientation,
+    camera: st.camera ? { width: st.camera.width, height: st.camera.height, fps: st.camera.fps, error: st.camera.error } : null,
+  };
 }
 
 async function pollPhone() {
   if (phone) {
     try {
       const st = await phone.state();
-      const wasNull = !S.phoneState;
-      S.phoneState = {
-        name: st.settings.deviceName, version: st.device.version, battery: st.device.battery, charging: st.device.charging,
-        temperature: st.device.temperature, ip: st.device.ip, record: st.record, live: st.live, rtspClients: st.rtspClients,
-        cover: st.cover, pin: st.settings.pin, youtubeKey: st.settings.stream.youtubeKey, larkProfile: st.settings.audio.lark,
-        larkOnPhone: st.lark.connected, pasta: st.pasta, freeBytes: st.device.freeBytes, scene: st.director.activeScene,
-        format: st.settings.video.format, camera: { width: st.camera.width, height: st.camera.height, fps: st.camera.fps, error: st.camera.error },
-      };
-      S.phoneError = null;
-      if (wasNull) { log(`Broadcaster ${st.device.version} respondeu (${S.link.mode === "usb" ? "cabo" : "rede"})`); if (cfg.autoObs && obs.connected) setupObs().catch(() => {}); }
+      if (!(st.device && st.device.protocol >= 2)) {
+        // o app antigo responde, mas não serve o estúdio novo
+        S.phone = null; S.phoneError = "antigo";
+        push(); setTimeout(pollPhone, 2000); return;
+      }
+      const wasNull = !S.phone;
+      S.phone = summary(st);
+      S.phoneError = null; lostSince = null;
+      if (wasNull) {
+        log(`${S.phone.name || "Broadcaster"} ${S.phone.version || ""} respondeu (${S.link.mode === "usb" ? "cabo" : "rede"})`);
+        if (cfg.autoObs && obs.connected) setupObs().catch(() => {});
+        if (S.view === "local" && !stayLocal) openStudio();
+      }
     } catch (e) {
-      S.phoneState = null;
+      S.phone = null;
       S.phoneError = e.code === "pin" ? "pin" : S.link && S.link.mode === "usb" ? "O app Broadcaster não está aberto no celular" : e.message;
+      if (S.view === "estudio") {
+        lostSince = lostSince || Date.now();
+        if (Date.now() - lostSince > LOST_MS) { log("O celular parou de responder; voltei para a conexão", "aviso"); openLocal(); }
+      }
     }
     push();
   }
@@ -116,7 +206,7 @@ async function connectObs() {
     await obs.connect(cfg.obs);
     S.obs = Object.assign({}, S.obs, { connected: true, error: null });
     log("OBS conectado");
-    if (cfg.autoObs && S.phoneState) await setupObs().catch(() => {});
+    if (cfg.autoObs && S.phone) await setupObs().catch(() => {});
   } catch (e) {
     S.obs = Object.assign({}, S.obs, { connected: false, error: e.message });
   } finally { obsConnecting = false; }
@@ -124,9 +214,10 @@ async function connectObs() {
 }
 
 function rtspUrl() {
-  if (S.link && S.link.mode === "usb") return "rtsp://127.0.0.1:8554/";
-  const ip = (S.phoneState && S.phoneState.ip) || (cfg.network && cfg.network.ip);
-  return ip ? `rtsp://${ip}:8554/` : null;
+  const port = (S.phone && S.phone.rtspPort) || 8554;
+  if (S.link && S.link.mode === "usb") return `rtsp://127.0.0.1:${port}/`;
+  if (S.link) return `rtsp://${new URL(S.link.base).hostname}:${port}/`;
+  return null;
 }
 
 async function setupObs() {
@@ -143,27 +234,32 @@ async function setupObs() {
   } finally { push(); }
 }
 
+let obsRetryAt = 0;
 async function pollObs() {
   if (obs.connected) { try { S.obs = Object.assign({}, S.obs, { status: await obs.status() }); push(); } catch { /* fechou */ } }
-  else if (!S.obs.error || Date.now() % 15000 < 3000) connectObs();
+  else if (Date.now() >= obsRetryAt) { obsRetryAt = Date.now() + (S.obs.error ? 15000 : 3000); connectObs(); }
   setTimeout(pollObs, 3000);
 }
 
 /* ---------------- OneDrive ---------------- */
 let stopSync = false;
+const busy = () => S.phone && (S.phone.record.active || S.phone.live.state === "ao_vivo" || S.phone.live.state === "reconectando");
+
 async function runSync() {
   if (S.sync.running) return;
-  if (!phone || !S.phoneState) throw new Error("Celular desconectado");
-  if (S.link.mode === "rede" && (S.phoneState.record.active || S.phoneState.live.state === "ao_vivo")) throw new Error("Pela rede, a cópia espera acabar a gravação e a transmissão");
+  if (!phone || !S.phone) throw new Error("Celular desconectado");
+  if (busy()) throw new Error("A cópia espera acabar a gravação e a live, para o celular não esquentar");
   stopSync = false;
   S.sync = { running: true, progress: null, last: S.sync.last, error: null }; push();
   try {
     const r = await onedrive.sync(phone, cfg.mediaRoot, {
+      done: copied,
+      onDone: saveCopied,
       log: (m) => log(m),
       progress: (p) => { S.sync.progress = p; push(); },
-      shouldStop: () => stopSync,
+      shouldStop: () => stopSync || busy(),
     });
-    S.sync.last = { at: Date.now(), ...r };
+    S.sync.last = { at: Date.now(), copiados: r.copiados, pendentes: r.pendentes };
     if (r.copiados) log(`OneDrive: ${r.copiados} arquivo(s) copiado(s)`, "ok");
   } catch (e) {
     S.sync.error = e.message; log("OneDrive: " + e.message, "erro");
@@ -171,11 +267,7 @@ async function runSync() {
 }
 async function autoSync() {
   try {
-    if (cfg.autoSync && phone && S.phoneState && cfg.mediaRoot && !S.sync.running) {
-      const p = S.phoneState.pasta;
-      const pending = !p || p.sincronizados < p.arquivos;
-      if (pending && !(S.link.mode === "rede" && (S.phoneState.record.active || S.phoneState.live.state === "ao_vivo"))) await runSync();
-    }
+    if (cfg.autoSync && phone && S.phone && cfg.mediaRoot && !S.sync.running && !busy()) await runSync();
   } catch { /* o erro já foi para o registro */ }
   setTimeout(autoSync, 60000);
 }
@@ -184,50 +276,65 @@ async function autoSync() {
 const calls = {
   async "obs.config"({ host, port, password }) {
     cfg.obs = { host: host || "127.0.0.1", port: +port || 4455, password: password === "••••" ? cfg.obs.password : (password || "") };
-    saveCfg(); await connectObs();
+    saveCfg(); S.obs.error = null; await connectObs();
   },
   "obs.setup": () => setupObs(),
   "obs.virtualcam": ({ on }) => obs.call(on ? "StartVirtualCam" : "StopVirtualCam"),
   "obs.record": ({ on }) => obs.call(on ? "StartRecord" : "StopRecord"),
-  async "obs.stream"({ on }) {
-    if (on) {
-      const key = S.phoneState && S.phoneState.youtubeKey;
-      if (key) await obs.setYoutubeKey(key);
-      return obs.call("StartStream");
-    }
-    return obs.call("StopStream");
-  },
+  // a chave do YouTube fica no OBS (o celular nunca devolve a dele)
+  "obs.stream": ({ on }) => obs.call(on ? "StartStream" : "StopStream"),
   "obs.open": () => shell.openExternal("https://obsproject.com/download"),
   async "cfg.set"(p) {
     for (const k of ["autoSync", "larkOnPc", "larkDelayMs", "autoObs"]) if (k in p) cfg[k] = p[k];
     saveCfg(); push();
-    if (("larkOnPc" in p || "larkDelayMs" in p) && obs.connected && S.phoneState) await setupObs().catch(() => {});
+    if (("larkOnPc" in p || "larkDelayMs" in p) && obs.connected && S.phone) await setupObs().catch(() => {});
   },
   async "media.pick"() {
-    const r = await dialog.showOpenDialog(win, { title: "A pasta Mídia do OneDrive (a do NRO Docs)", properties: ["openDirectory"], defaultPath: cfg.mediaRoot || onedrive.oneDriveRoots()[0] });
+    const r = await dialog.showOpenDialog(win, { title: "A pasta Mídia do OneDrive", properties: ["openDirectory"], defaultPath: cfg.mediaRoot || onedrive.oneDriveRoots()[0] });
     if (!r.canceled && r.filePaths[0]) { cfg.mediaRoot = r.filePaths[0]; saveCfg(); push(); }
   },
   "media.open": () => cfg.mediaRoot && shell.openPath(cfg.mediaRoot),
   "sync.now": () => runSync(),
   "sync.stop": () => { stopSync = true; },
   async "net.connect"({ ip, pin }) {
+    ip = String(ip || "").trim();
+    if (!/^[\w.-]+$/.test(ip)) throw new Error("Endereço inválido");
     const p = new Phone(`http://${ip}:8080`);
-    const token = await p.login(pin);
+    const token = await p.login(String(pin || "").trim());
     cfg.network = { ip, token }; saveCfg();
-    usePhone({ mode: "rede", base: `http://${ip}:8080`, name: ip }, token);
+    usePhone({ mode: "rede", base: `http://${ip}:8080`, name: ip, token });
     log("Conectado pela rede a " + ip);
   },
   "net.forget": () => { cfg.network = null; saveCfg(); if (S.link && S.link.mode === "rede") usePhone(null); },
   async "apk.install"() {
     if (!S.apk) throw new Error("Este instalador não trouxe o APK");
     log("Instalando o Broadcaster no celular… confirme na tela do celular se ele pedir");
-    const out = await adb.install(S.apk.path);
+    let out;
+    try { out = await adb.install(S.apk.path); }
+    catch (e) { if (e.code === "assinatura") { S.antigo = Object.assign({}, S.antigo, { conflito: true }); push(); } throw e; }
+    S.antigo = { conflito: false, copiando: false, copia: null, erro: null };
     log("Instalado: " + out, "ok");
     S.appVersion = await adb.appVersion().catch(() => null);
     await adb.launch().catch(() => {});
     push();
   },
   "apk.launch": () => adb.launch(),
+  async "antigo.copiar"() {
+    if (S.antigo.copiando) return;
+    const base = cfg.mediaRoot && fs.existsSync(cfg.mediaRoot) ? cfg.mediaRoot : app.getPath("documents");
+    const dest = path.join(base, `Broadcaster antigo ${new Date().toISOString().slice(0, 10)}`);
+    S.antigo = Object.assign({}, S.antigo, { copiando: true, erro: null }); push();
+    log("Copiando o que o app antigo guardava para " + dest);
+    try {
+      const r = await adb.pullOld(dest);
+      S.antigo = Object.assign({}, S.antigo, { copia: r });
+      log(r.files ? `Copiados ${r.files} arquivo(s) do app antigo para ${dest}` : "O app antigo não tinha arquivos guardados", "ok");
+    } catch (e) {
+      S.antigo = Object.assign({}, S.antigo, { erro: e.message });
+      throw e;
+    } finally { S.antigo.copiando = false; push(); }
+  },
+  "antigo.abrir": () => S.antigo.copia && S.antigo.copia.dest && shell.openPath(S.antigo.copia.dest),
   async "diag.save"() {
     const r = await dialog.showSaveDialog(win, { title: "Salvar o diagnóstico", defaultPath: `broadcaster-diagnostico-${new Date().toISOString().slice(0, 10)}.txt` });
     if (r.canceled) return;
@@ -241,30 +348,52 @@ const calls = {
     fs.writeFileSync(r.filePath, parts.join("\n"));
     log("Diagnóstico salvo em " + r.filePath, "ok");
   },
-  "controller.url": () => {
-    if (!S.link) return null;
-    return S.link.mode === "usb" ? S.link.base + "/" : S.link.base + "/?pin=" + encodeURIComponent((S.phoneState && S.phoneState.pin) || "");
-  },
+  "nav.local": () => openLocal(true),
+  "nav.studio": () => { if (!S.phone) throw new Error("O celular ainda não respondeu"); openStudio(); },
 };
+
+/** Só esta página e o estúdio do celular conectado falam com o app. */
+function trusted(e) {
+  const f = e.senderFrame;
+  if (!f || f.parent) return false;
+  return isLocalUrl(f.url) || isPhoneUrl(f.url);
+}
 
 /* ---------------- janela ---------------- */
 function createWindow() {
   win = new BrowserWindow({
-    width: 1360, height: 860, minWidth: 980, minHeight: 640, backgroundColor: "#0B1210", title: "NeuroDynamics Broadcaster",
+    width: 1440, height: 900, minWidth: 1024, minHeight: 640, backgroundColor: "#000000", title: "NeuroDynamics Broadcaster",
     icon: path.join(__dirname, "branding", "icon.png"),
     webPreferences: { preload: path.join(__dirname, "preload.cjs"), contextIsolation: true, sandbox: true, nodeIntegration: false },
   });
   Menu.setApplicationMenu(null);
-  win.loadFile(path.join(__dirname, "renderer", "index.html"));
-  win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: "deny" }; });
+  const wc = win.webContents;
+  wc.setWindowOpenHandler(({ url }) => { if (/^https?:/i.test(url)) shell.openExternal(url); return { action: "deny" }; });
+  wc.on("will-navigate", (e, url) => {
+    if (isLocalUrl(url) || isPhoneUrl(url)) return;
+    e.preventDefault();
+    if (/^https?:/i.test(url)) shell.openExternal(url);
+  });
+  wc.on("did-fail-load", (_e, code, desc, url, isMain) => {
+    if (!isMain || code === -3) return; // -3: trocou de página no meio
+    if (isPhoneUrl(url)) { log("O estúdio do celular não abriu: " + desc, "aviso"); openLocal(); }
+  });
+  // F5 recarrega; Ctrl+Shift+I abre as ferramentas para o diagnóstico
+  wc.on("before-input-event", (e, i) => {
+    if (i.type !== "keyDown") return;
+    if (i.key === "F5") { e.preventDefault(); wc.reload(); }
+    else if (i.control && i.shift && i.key.toLowerCase() === "i") { e.preventDefault(); wc.toggleDevTools(); }
+  });
+  win.loadFile(LOCAL_PAGE);
 }
 
 app.whenReady().then(() => {
   loadCfg();
+  loadCopied();
   const apkDir = path.join(process.resourcesPath || "", "apk");
   try {
     const f = fs.readdirSync(apkDir).find((x) => x.endsWith(".apk"));
-    if (f) S.apk = { path: path.join(apkDir, f), name: f };
+    if (f) S.apk = { path: path.join(apkDir, f), name: f, version: (/(\d+\.\d+\.\d+)/.exec(f) || [])[1] || null };
   } catch { /* sem APK */ }
   // o receptor do Lark (WebHID): só o fabricante dele é liberado
   session.defaultSession.on("select-hid-device", (event, details, callback) => {
@@ -274,11 +403,13 @@ app.whenReady().then(() => {
   });
   session.defaultSession.setDevicePermissionHandler((d) => d.deviceType === "hid" && d.device.vendorId === LARK_VENDOR);
   session.defaultSession.setPermissionCheckHandler((_wc, permission) => permission === "hid" || permission === "media");
-  ipcMain.handle("state", () => view());
-  ipcMain.handle("call", async (_e, name, args) => {
-    const f = calls[name];
+  session.defaultSession.setPermissionRequestHandler((_wc, permission, cb) => cb(permission === "hid" || permission === "media" || permission === "clipboard-sanitized-write"));
+  ipcMain.handle("state", (e) => { if (!trusted(e)) throw new Error("Página sem acesso"); return view(); });
+  ipcMain.handle("call", async (e, name, args) => {
+    if (!trusted(e)) throw new Error("Página sem acesso");
+    const f = Object.prototype.hasOwnProperty.call(calls, name) ? calls[name] : null;
     if (!f) throw new Error("Comando desconhecido: " + name);
-    try { return await f(args || {}); } catch (e) { log(e.message, "erro"); throw e; }
+    try { return await f(args || {}); } catch (err) { log(err.message, "erro"); throw err; }
   });
   createWindow();
   adb.start();

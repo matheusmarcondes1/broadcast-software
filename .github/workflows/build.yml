@@ -26,6 +26,18 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      # O controle e o estúdio (web/dist) vão dentro do APK: o celular os serve.
+      - name: Interface web
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+          test -f dist/controle.html && test -f dist/estudio.html
       # A chave de assinatura vem dos segredos do repositório (nunca do código nem
       # do cache: o repositório é público). Sem ela, o APK sai com uma chave de
       # depuração nova a cada build e não instala por cima do anterior.
@@ -52,6 +64,8 @@ jobs:
           BROADCASTER_KEY_PASSWORD: ${{ secrets.BROADCASTER_KEY_PASSWORD }}
         run: |
           ./gradlew --no-daemon :app:assembleRelease
+          # confere que a interface web entrou no APK
+          unzip -l app/build/outputs/apk/release/app-release.apk | grep -E "assets/(controle|estudio)\.html"
           mkdir -p ../out
           cp app/build/outputs/apk/release/app-release.apk "../out/Broadcaster-0.1.${BUILD_NUMBER}.apk"
           echo "${SIGNING_NOTE:-}" > ../out/assinatura.txt
@@ -80,7 +94,15 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: desktop/package-lock.json
+          cache-dependency-path: |
+            desktop/package-lock.json
+            web/package-lock.json
+      - name: Página de conexão (web)
+        working-directory: web
+        run: |
+          npm ci
+          npm run build:desktop
+          test -f ../desktop/renderer/computador.html
       - working-directory: desktop
         run: npm ci
         env:
@@ -98,11 +120,18 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: desktop/package-lock.json
+          cache-dependency-path: |
+            desktop/package-lock.json
+            web/package-lock.json
       - uses: actions/download-artifact@v4
         with:
           name: Broadcaster-APK
           path: desktop/vendor/apk
+      - name: Página de conexão (web)
+        working-directory: web
+        run: |
+          npm ci
+          npm run build:desktop
       - working-directory: desktop
         run: npm ci
       - name: Versão
@@ -123,7 +152,7 @@ jobs:
   prerelease:
     name: Pré-release
     needs: [android, windows]
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
       contents: write

@@ -68,6 +68,14 @@ export async function entrar(pin: string): Promise<string | null> {
   }
 }
 
+/** O token que o app do computador passa ao abrir o estúdio (#token=…): guarda e limpa o endereço. */
+export function tokenDoEndereco(): boolean {
+  const m = /(?:^|[#&])token=([^&]{8,400})/.exec(location.hash);
+  if (!m) return false;
+  history.replaceState(null, "", location.pathname + location.search);
+  try { setToken(decodeURIComponent(m[1])); return true; } catch { return false; }
+}
+
 /** O PIN que veio no QR (#pin=123456): entra e limpa o endereço. */
 export function pinDoEndereco(): string | null {
   const m = /(?:^|[#&])pin=(\d{4,8})/.exec(location.hash);

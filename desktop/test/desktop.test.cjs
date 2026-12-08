@@ -111,3 +111,53 @@ test("o mesmo arquivo já no PC só é dado como copiado", async () => {
   assert.equal(r.copiados, 0);
   assert.ok(done.has("video:5:50"));
 });
+
+/* ---------------- o app antigo (protocolo 1, outra chave) ---------------- */
+const { Adb } = require("../src/adb.cjs");
+
+function fakeAdb(files, { pullOk = true, installOut = "Success" } = {}) {
+  const a = new Adb(os.tmpdir());
+  a.state = Object.assign({}, a.state, { active: { serial: "R58TESTE" } });
+  a.calls = [];
+  a.run = async (args) => {
+    a.calls.push(args);
+    if (args[2] === "shell" && args[3] === "find") return files.map((f) => `/sdcard/Android/data/dev.neurodynamics.broadcaster/files/${f}\n`).join("");
+    if (args[2] === "pull") {
+      const dest = args[4];
+      for (const f of pullOk ? files : files.slice(1)) { fs.mkdirSync(path.dirname(path.join(dest, f)), { recursive: true }); fs.writeFileSync(path.join(dest, f), "x".repeat(10)); }
+      return "pulled";
+    }
+    if (args[2] === "install") { const e = new Error("falhou"); e.stdout = installOut; throw e; }
+    throw new Error("comando inesperado: " + args.join(" "));
+  };
+  return a;
+}
+
+test("copia tudo o que o app antigo guardava e confere a contagem", async () => {
+  const dest = fs.mkdtempSync(path.join(os.tmpdir(), "nd-antigo-"));
+  const a = fakeAdb(["Mídia/2026/2026-12-01 Evento/video.mp4", "Mídia/2026/2026-12-01 Evento/Termos/termo.pdf"]);
+  const r = await a.pullOld(dest);
+  assert.equal(r.files, 2);
+  assert.equal(r.bytes, 20);
+  // só lê e copia: nenhum comando de apagar ou desinstalar
+  assert.ok(a.calls.every((c) => !c.includes("rm") && !c.includes("uninstall")));
+});
+
+test("avisa quando a cópia do app antigo chega incompleta", async () => {
+  const dest = fs.mkdtempSync(path.join(os.tmpdir(), "nd-antigo-"));
+  const a = fakeAdb(["a.mp4", "b.mp4"], { pullOk: false });
+  await assert.rejects(a.pullOld(dest), /Chegaram 1 de 2/);
+});
+
+test("sem arquivos no app antigo não cria pasta", async () => {
+  const a = fakeAdb([]);
+  const r = await a.pullOld(path.join(os.tmpdir(), "nd-nao-existe-" + Date.now()));
+  assert.equal(r.files, 0);
+  assert.equal(r.dest, null);
+});
+
+test("chave diferente vira o erro com código, e nunca desinstala", async () => {
+  const a = fakeAdb([], { installOut: "Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE: Package signatures do not match]" });
+  await assert.rejects(a.install("/tmp/x.apk"), (e) => e.code === "assinatura" && /Não desinstale/.test(e.message));
+  assert.ok(a.calls.every((c) => !c.includes("uninstall")));
+});

@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Loader2, LogOut, UserRound } from "lucide-react";
-import { conta, entrar, entrarSoma, getToken, info, nome, pinDoEndereco, sairSoma, setNome, temNome } from "@/lib/auth";
+import { conta, entrar, entrarSoma, getToken, info, nome, pinDoEndereco, sairSoma, setNome, temNome, tokenDoEndereco } from "@/lib/auth";
 import { link, useLink, type Kind } from "@/lib/link";
 import { Button } from "@/ui/button";
 import { Field, Input } from "@/ui/field";
@@ -20,6 +20,7 @@ export function Porta({ kind, children }: { kind: Kind; children: ReactNode }) {
   useEffect(() => {
     let vivo = true;
     (async () => {
+      tokenDoEndereco();
       const pin = pinDoEndereco();
       if (pin) {
         const e = await entrar(pin);
