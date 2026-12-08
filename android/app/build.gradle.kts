@@ -63,8 +63,11 @@ android {
     }
 
     androidResources {
-        noCompress += listOf("tflite", "mp4")
+        noCompress += listOf("mp4")
     }
+
+    // A interface web (controle e estúdio) vem do build do web/ (npm run build).
+    sourceSets["main"].assets.srcDir(rootProject.file("../web/dist"))
 
     testOptions {
         unitTests.isReturnDefaultValues = true
@@ -101,9 +104,6 @@ dependencies {
     // Protocolos de transmissão: RTMP (YouTube) e servidor RTSP (OBS)
     implementation("com.github.pedroSG94.RootEncoder:rtmp:2.7.2")
     implementation("com.github.pedroSG94:RTSP-Server:1.4.1")
-
-    // Detecção de pessoas no aparelho
-    implementation("com.google.mediapipe:tasks-vision:0.10.26")
 
     // QR do endereço do controle
     implementation("com.google.zxing:core:3.5.3")

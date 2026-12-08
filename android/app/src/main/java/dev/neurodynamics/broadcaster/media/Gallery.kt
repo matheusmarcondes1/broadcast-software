@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Environment
 import android.os.ParcelFileDescriptor
 import android.os.StatFs
+import android.util.Size
 import android.provider.MediaStore
 import dev.neurodynamics.broadcaster.core.Logs
 import kotlinx.serialization.Serializable
@@ -96,11 +97,20 @@ class Gallery(private val context: Context) {
         return out.sortedByDescending { it.dateMs }
     }
 
-    fun open(kind: String, id: Long): InputStream? = try {
+    private fun uri(kind: String, id: Long): Uri {
         val base = if (kind == "foto") MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
         else MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-        resolver.openInputStream(ContentUris.withAppendedId(base, id))
+        return ContentUris.withAppendedId(base, id)
+    }
+
+    fun open(kind: String, id: Long): InputStream? = try {
+        resolver.openInputStream(uri(kind, id))
     } catch (e: Exception) { Logs.w("Abrindo item da galeria: ${e.message}"); null }
+
+    /** A miniatura que a galeria do Android já guarda (o lado maior com [size] px). */
+    fun thumbnail(kind: String, id: Long, size: Int): Bitmap? = try {
+        resolver.loadThumbnail(uri(kind, id), Size(size, size), null)
+    } catch (e: Exception) { Logs.w("Miniatura da galeria: ${e.message}"); null }
 
     fun freeBytes(): Long = try { StatFs(Environment.getExternalStorageDirectory().path).availableBytes } catch (_: Exception) { -1 }
 

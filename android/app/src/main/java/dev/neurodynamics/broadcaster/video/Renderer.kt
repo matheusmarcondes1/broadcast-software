@@ -78,8 +78,36 @@ class Renderer(private val context: Context, private val overlays: Overlays) {
     private var previewW = 0
     private var previewH = 0
 
-    // telas
-    private class Layer(val spec: CoverSpec, val tex: Int)
+    // telas: um bitmap desenhado no celular ou um laço de vídeo da marca
+    private inner class Loop(asset: String) {
+        val tex = newExternalTexture()
+        val st = SurfaceTexture(tex)
+        val surface = Surface(st)
+        val player = MediaPlayer()
+        val m = FloatArray(16)
+        @Volatile var fresh = false
+        var hasFrame = false
+        var onFirst: (() -> Unit)? = null
+        init {
+            st.setOnFrameAvailableListener({ fresh = true; onFirst?.let { cb -> onFirst = null; cb() } }, handler)
+            context.assets.openFd(asset).use { player.setDataSource(it.fileDescriptor, it.startOffset, it.length) }
+            player.setSurface(surface)
+            player.setVolume(0f, 0f)
+            player.isLooping = true
+            player.setOnPreparedListener { it.start() }
+            player.prepareAsync()
+        }
+        fun update() {
+            if (!fresh) return
+            fresh = false
+            try { st.updateTexImage(); st.getTransformMatrix(m); hasFrame = true } catch (_: Exception) {}
+        }
+        fun release() {
+            try { player.stop() } catch (_: Exception) {}
+            player.release(); surface.release(); st.release(); deleteTexture(tex)
+        }
+    }
+    private class Layer(val spec: CoverSpec, val tex: Int, val loop: Any? = null)
     private var cover: Layer? = null
     private var prevCover: Layer? = null
     private var coverStartNs = 0L
@@ -90,12 +118,14 @@ class Renderer(private val context: Context, private val overlays: Overlays) {
     private var logoW = 1
     private var logoH = 1
 
-    // tarja de nome
-    private var ltTex = 0
-    private var ltW = 0
-    private var ltH = 0
+    // tarja de nome (camadas: o véu, a régua e as linhas)
+    private class TarjaGl(val veil: Int, val veilRect: android.graphics.RectF, val rule: android.graphics.RectF, val lines: List<LineGl>)
+    private class LineGl(val tex: Int, val x: Float, val y: Float, val w: Float, val h: Float)
+    private var tarja: TarjaGl? = null
     private var ltOn = false
     private var ltChangeNs = 0L
+    private var ruleTex = 0
+    private var tarjaSeq = 0
 
     // logo no canto
     private var bugOn = false
@@ -170,6 +200,7 @@ class Renderer(private val context: Context, private val overlays: Overlays) {
             setOnFrameAvailableListener({ onCameraFrame() }, handler)
         }
         overlays.asset("logos/imagotipo-branco.png")?.let { b -> logoTex = bitmapTexture(b); logoW = b.width; logoH = b.height; b.recycle() }
+        Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888).let { b -> b.setPixel(0, 0, Brand.SYNAPSE); ruleTex = bitmapTexture(b); b.recycle() }
         configureOutput(width, height)
         handler.postDelayed(watchdog, 100)
         Logs.i("Render pronto: ${width}x$height")
@@ -182,8 +213,7 @@ class Renderer(private val context: Context, private val overlays: Overlays) {
         program?.release(); program = Fbo(width, height)
         jpegFbo?.release(); jpegFbo = null
         val c = cover
-        if (c != null) { cover = null; coverSpec = null; deleteTexture(c.tex); setCover(c.spec, 0) }
-        if (ltOn) { /* a tarja é refeita pelo motor ao mudar o formato */ }
+        if (c != null) { cover = null; coverSpec = null; freeLayer(c); setCover(c.spec, 0) }
     }
 
     /* ---------------- superfícies ---------------- */
@@ -212,6 +242,21 @@ class Renderer(private val context: Context, private val overlays: Overlays) {
             return
         }
         val w = outW; val h = outH
+        // as telas de espera da marca são laços de vídeo: a fusão começa quando chega o primeiro quadro
+        val video = esperaAsset(spec.kind, spec.lang, h > w)?.takeIf { spec.title.isBlank() && spec.subtitle.isBlank() && assetExists(it) }
+        if (video != null) {
+            handler.post {
+                if (coverSpec != spec) return@post
+                val loop = try { Loop(video) } catch (e: Exception) { Logs.e("Tela em vídeo $video", e); null }
+                if (loop == null) { coverSpec = null; setCover(spec.copy(title = " "), fade); return@post }
+                val layer = Layer(spec, 0, loop)
+                var started = false
+                val go = { if (!started) { started = true; if (coverSpec == spec) startCover(layer, fade) else freeLayer(layer) } }
+                loop.onFirst = go
+                handler.postDelayed({ go() }, 1500)
+            }
+            return
+        }
         bg.execute {
             val bmp = try { overlays.cover(spec, w, h) } catch (e: Exception) { Logs.e("Tela", e); null }
             handler.post {
@@ -222,30 +267,53 @@ class Renderer(private val context: Context, private val overlays: Overlays) {
         }
     }
 
+    private fun assetExists(path: String): Boolean = try { context.assets.openFd(path).close(); true } catch (_: Exception) { false }
+
+    private fun freeLayer(l: Layer) {
+        (l.loop as? Loop)?.release()
+        if (l.tex != 0) deleteTexture(l.tex)
+    }
+
     private fun startCover(next: Layer?, fade: Int) {
         val now = System.nanoTime()
         // a anterior que ainda estava sumindo sai de vez
-        prevCover?.let { deleteTexture(it.tex) }
+        prevCover?.let { freeLayer(it) }
         prevCover = cover
         cover = next
         coverStartNs = now
         fadeMs = max(1, fade)
     }
 
-    private var ltCenter = false
-
+    /**
+     * A tarja aprovada no kit da marca. Ao trocar uma tarja que está no ar,
+     * a atual sai (some em 0,4 s) e a nova entra, como o trocar() do kit.
+     */
     fun setLowerThird(name: String?, role: String, style: dev.neurodynamics.broadcaster.core.LowerThirdStyle) {
+        val seq = ++tarjaSeq
         if (name.isNullOrBlank()) { handler.post { if (ltOn) { ltOn = false; ltChangeNs = System.nanoTime() } }; return }
         val w = outW; val h = outH
         bg.execute {
-            val bmp = overlays.lowerThird(name, role, style, w, h)
-            ltCenter = style.position == "centro"
+            val art = try { overlays.tarja(name, role, style, w, h) } catch (e: Exception) { Logs.e("Tarja", e); return@execute }
             handler.post {
-                if (ltTex != 0) deleteTexture(ltTex)
-                ltTex = bitmapTexture(bmp); ltW = bmp.width; ltH = bmp.height; bmp.recycle()
-                ltOn = true; ltChangeNs = System.nanoTime()
+                if (seq != tarjaSeq) { art.veil.recycle(); art.lines.forEach { it.bmp.recycle() }; return@post }
+                val gl = TarjaGl(bitmapTexture(art.veil), art.veilRect, art.rule,
+                    art.lines.map { LineGl(bitmapTexture(it.bmp), it.x, it.y, it.bmp.width.toFloat(), it.bmp.height.toFloat()) })
+                art.veil.recycle(); art.lines.forEach { it.bmp.recycle() }
+                val enter = {
+                    tarja?.let { freeTarja(it) }
+                    tarja = gl; ltOn = true; ltChangeNs = System.nanoTime()
+                }
+                if (ltOn && tarja != null) {
+                    ltOn = false; ltChangeNs = System.nanoTime()
+                    handler.postDelayed({ if (seq == tarjaSeq) enter() else freeTarja(gl) }, 450)
+                } else enter()
             }
         }
+    }
+
+    private fun freeTarja(t: TarjaGl) {
+        deleteTexture(t.veil)
+        t.lines.forEach { deleteTexture(it.tex) }
     }
 
     fun setLogoBug(on: Boolean) = handler.post { if (bugOn != on) { bugOn = on; bugChangeNs = System.nanoTime() } }
@@ -346,7 +414,7 @@ class Renderer(private val context: Context, private val overlays: Overlays) {
             GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA)
             if (pc != null) drawLayer(pc, if (c == null) 1f - p else 1f, now)
             if (c != null) drawLayer(c, p, now)
-            if (p >= 1f && pc != null) { deleteTexture(pc.tex); prevCover = null }
+            if (p >= 1f && pc != null) { freeLayer(pc); prevCover = null }
 
             drawLowerThird(now)
             drawBug(now)
@@ -366,7 +434,10 @@ class Renderer(private val context: Context, private val overlays: Overlays) {
     }
 
     private fun drawLayer(l: Layer, alpha: Float, now: Long) {
+        val loop = l.loop as? Loop
+        loop?.update()
         if (alpha <= 0f) return
+        if (loop != null) { if (loop.hasFrame) oes.draw(loop.tex, loop.m, alpha = alpha); return }
         tex2d.draw(l.tex, TexMath.plain(true), alpha = alpha)
         if (l.spec.kind == "logo" && logoTex != 0) {
             // a logo passeia devagar pela tela, quicando nas bordas
@@ -381,16 +452,35 @@ class Renderer(private val context: Context, private val overlays: Overlays) {
         }
     }
 
+    /**
+     * A animação do kit: o véu aparece (0,9 s), a régua desce (0,9 s, depois
+     * de 0,1 s) e as linhas sobem de dentro da própria caixa (0,8 s, depois
+     * de 0,3 s e 0,42 s). Na saída, tudo some junto em 0,4 s.
+     */
     private fun drawLowerThird(now: Long) {
-        if (ltTex == 0) return
-        val p = ease(progress(ltChangeNs, 450, now))
-        val a = if (ltOn) p else 1f - p
-        if (a <= 0f) return
-        val unit = min(outW, outH) / 1080f
-        val margin = 72f * unit
-        val x = (if (ltCenter) (outW - ltW) / 2f else margin) - (if (ltCenter) 0f else (1f - a) * 40f * unit)
-        val y = outH - margin * (if (outH > outW) 3.2f else 1.6f) - ltH + (if (ltCenter) (1f - a) * 24f * unit else 0f)
-        tex2d.draw(ltTex, TexMath.plain(true), TexMath.placeRect(x, y, ltW.toFloat(), ltH.toFloat(), outW.toFloat(), outH.toFloat()), a)
+        val t = tarja ?: return
+        val s = (now - ltChangeNs) / 1e9f
+        val fw = outW.toFloat(); val fh = outH.toFloat()
+        if (ltOn) {
+            val veilA = Bezier.EASE.at(s / 0.9f)
+            val ruleK = Bezier.OUT.at((s - 0.1f) / 0.9f)
+            if (veilA > 0f) tex2d.draw(t.veil, TexMath.plain(true), TexMath.placeRect(t.veilRect.left, t.veilRect.top, t.veilRect.width(), t.veilRect.height(), fw, fh), veilA)
+            if (ruleK > 0f) tex2d.draw(ruleTex, TexMath.plain(true), TexMath.placeRect(t.rule.left, t.rule.top, t.rule.width(), t.rule.height() * ruleK, fw, fh))
+            t.lines.forEachIndexed { i, l ->
+                val k = Bezier.OUT.at((s - 0.3f - 0.12f * i) / 0.8f)
+                if (k <= 0f) return@forEachIndexed
+                GLES20.glEnable(GLES20.GL_SCISSOR_TEST)
+                GLES20.glScissor(l.x.toInt(), (fh - l.y - l.h).toInt(), l.w.toInt() + 1, l.h.toInt() + 1)
+                tex2d.draw(l.tex, TexMath.plain(true), TexMath.placeRect(l.x, l.y + (1f - k) * 1.1f * l.h, l.w, l.h, fw, fh), k)
+                GLES20.glDisable(GLES20.GL_SCISSOR_TEST)
+            }
+        } else {
+            val a = 1f - Bezier.IN.at(s / 0.4f)
+            if (a <= 0f) return
+            tex2d.draw(t.veil, TexMath.plain(true), TexMath.placeRect(t.veilRect.left, t.veilRect.top, t.veilRect.width(), t.veilRect.height(), fw, fh), a)
+            tex2d.draw(ruleTex, TexMath.plain(true), TexMath.placeRect(t.rule.left, t.rule.top, t.rule.width(), t.rule.height(), fw, fh), a)
+            t.lines.forEach { l -> tex2d.draw(l.tex, TexMath.plain(true), TexMath.placeRect(l.x, l.y, l.w, l.h, fw, fh), a) }
+        }
     }
 
     private fun drawBug(now: Long) {
@@ -557,8 +647,8 @@ class Renderer(private val context: Context, private val overlays: Overlays) {
                 listOfNotNull(streamSurf, recordSurf, previewSurf).forEach { egl.releaseSurface(it) }
                 streamSurf = null; recordSurf = null; previewSurf = null
                 program?.release(); camJpegFbo?.release(); jpegFbo?.release()
-                listOfNotNull(cover, prevCover).forEach { deleteTexture(it.tex) }
-                deleteTexture(ltTex); deleteTexture(logoTex); deleteTexture(stingTex)
+                listOfNotNull(cover, prevCover).forEach { freeLayer(it) }
+                tarja?.let { freeTarja(it) }; deleteTexture(ruleTex); deleteTexture(logoTex); deleteTexture(stingTex)
                 cameraTexture.release()
                 oes.release(); tex2d.release()
                 egl.release()

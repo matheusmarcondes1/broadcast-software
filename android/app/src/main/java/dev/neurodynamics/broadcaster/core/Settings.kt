@@ -101,7 +101,7 @@ data class MoveStep(val yaw: Float, val pitch: Float, val zoom: Float = 1f, val 
 data class Move(val id: String, val name: String, val steps: List<MoveStep>, val loop: Boolean = false)
 
 @Serializable
-data class CoverText(val title: String, val subtitle: String = "")
+data class CoverText(val title: String, val subtitle: String = "", val extra: String = "")
 
 /**
  * Um fundo das telas: gerado no celular (com a paleta da marca) ou uma
@@ -121,31 +121,37 @@ data class Background(
     val file: String? = null,
 )
 
+/**
+ * As telas. As de espera (breve, voltamos, pausa, fim, tecnico) são os
+ * laços de vídeo do kit da marca, com os textos do kit; "texto" é a tela de
+ * espera com texto livre e "abertura" o cartão de título.
+ */
 @Serializable
 data class CoverSettings(
-    val background: String = "sinapse",
+    /** o fundo do texto livre, da abertura e de "só o fundo": ceu, preto ou uma imagem enviada */
+    val background: String = "ceu",
     val texts: Map<String, CoverText> = mapOf(
-        "comeca" to CoverText("Começa em instantes"),
-        "voltamos" to CoverText("Voltamos já"),
-        "intervalo" to CoverText("Intervalo", "Voltamos em alguns minutos"),
-        "encerramento" to CoverText("Obrigado por assistir", "NeuroDynamics"),
-        "texto" to CoverText("", ""),
+        "texto" to CoverText("Já voltamos", "Estamos ajustando a câmera."),
+        "abertura" to CoverText("NeuroDynamics ao vivo", "Conversa aberta com a equipe"),
     ),
+    /** o idioma das telas de espera: pt ou en */
+    val lang: String = "pt",
     val uploaded: List<Background> = emptyList(),
     val logoBug: Boolean = false,
     val fadeMs: Int = 600,
 )
 
+/** Uma tarja: o nome e o título (duas linhas, como no kit da marca). */
 @Serializable
 data class LowerThird(val name: String, val role: String = "")
 
-/** Como a tarja de nome aparece. */
+/** Como a tarja aparece: a aprovada no kit (a régua Synapse e duas linhas). */
 @Serializable
 data class LowerThirdStyle(
-    /** a família de cor do traço e do cartão */
-    val family: String = "cortex",
-    /** "esquerda" ou "centro" */
-    val position: String = "esquerda",
+    /** escuro (texto claro sobre sombra escura) ou claro */
+    val estilo: String = "escuro",
+    /** esq ou dir */
+    val position: String = "esq",
 )
 
 @Serializable

@@ -34,6 +34,7 @@ import dev.neurodynamics.broadcaster.video.CameraInfo
 import dev.neurodynamics.broadcaster.video.CameraOption
 import dev.neurodynamics.broadcaster.video.CameraSource
 import dev.neurodynamics.broadcaster.video.CoverSpec
+import dev.neurodynamics.broadcaster.video.ESPERA
 import dev.neurodynamics.broadcaster.video.Overlays
 import dev.neurodynamics.broadcaster.video.Renderer
 import dev.neurodynamics.broadcaster.video.VideoEncoder
@@ -236,12 +237,9 @@ class Engine private constructor(private val context: Context) {
         val wantLandscape = v.orientation != "vertical"
         if (deviceOrientation == 90 || deviceOrientation == 270) lastLandscape = deviceOrientation
         if (deviceOrientation == 0 || deviceOrientation == 180) lastPortrait = deviceOrientation
-        // com a imagem natural em pé, quadro deitado pede 90 ou 270
-        val needsQuarter = wantLandscape == natPortrait
-        var r = if (needsQuarter) lastLandscape else lastPortrait
-        if (v.flip) r = (r + 180) % 360
+        val r = Orientation.rotation(natPortrait, wantLandscape, lastLandscape, lastPortrait, v.flip)
         // durante a gravação ou a live, não troca o formato do quadro (só meia-volta)
-        if (!force && r != rotation && (recorder != null || rtmp != null) && (r - rotation + 360) % 180 != 0) return
+        if (!force && r != rotation && (recorder != null || rtmp != null) && !Orientation.allowedWhileBusy(rotation, r)) return
         if (r == rotation && !force && framer.geometry.frameW > 0) return
         rotation = r
         renderer.rotation = r
@@ -251,9 +249,7 @@ class Engine private constructor(private val context: Context) {
 
     private fun frameSize(): Pair<Int, Int> {
         val info = camInfo ?: return 3840 to 2160
-        val natPortrait = renderer.naturalPortrait ?: true
-        val (nw, nh) = if (natPortrait) minOf(info.width, info.height) to maxOf(info.width, info.height) else info.width to info.height
-        return if (rotation % 180 == 90) nh to nw else nw to nh
+        return Orientation.frameSize(info.width, info.height, renderer.naturalPortrait ?: true, rotation)
     }
 
     private fun updateGeometry() {
@@ -437,14 +433,17 @@ class Engine private constructor(private val context: Context) {
 
     fun showCover(kind: String?, sting: Boolean = false) = handler.post {
         val c = settings.covers
-        val spec = kind?.let {
-            val t = c.texts[it]
-            CoverSpec(it, t?.title ?: "", t?.subtitle ?: "", c.background)
+        // os nomes da versão anterior
+        val k = when (kind) { "comeca" -> "breve"; "intervalo" -> "pausa"; "encerramento" -> "fim"; else -> kind }
+        val spec = k?.let {
+            val t = if (it in ESPERA) null else c.texts[it]
+            CoverSpec(it, t?.title ?: "", t?.subtitle ?: "", c.background, t?.extra ?: "", c.lang)
         }
         val apply = {
             cover = spec
             renderer.setCover(spec, if (sting) 0 else c.fadeMs)
-            audio.coverMuted = spec != null && settings.audio.muteOnCover && spec.kind != "texto"
+            // nas telas de espera, os microfones ficam mudos (se a configuração pedir)
+            audio.coverMuted = spec != null && settings.audio.muteOnCover && (spec.kind in ESPERA || spec.kind == "preto" || spec.kind == "fundo")
             dirty = true
         }
         if (sting) playSting(apply) else apply()
@@ -490,7 +489,7 @@ class Engine private constructor(private val context: Context) {
         store.update { it.copy(covers = c.copy(uploaded = old.uploaded)) }
         if (c.logoBug != logoBug) setLogoBug(c.logoBug)
         // a tela no ar com o texto ou o fundo novo
-        cover?.let { cur -> if (c.texts != old.texts || c.background != old.background) showCover(cur.kind) }
+        cover?.let { cur -> if (c.texts != old.texts || c.background != old.background || c.lang != old.lang) showCover(cur.kind) }
         dirty = true
     }
 
@@ -513,7 +512,7 @@ class Engine private constructor(private val context: Context) {
     fun removeBackground(id: String) = handler.post {
         val bg = settings.covers.uploaded.firstOrNull { it.id == id } ?: return@post
         bg.file?.let { File(overlays.uploadDir, it).delete() }
-        store.update { s -> s.copy(covers = s.covers.copy(uploaded = s.covers.uploaded - bg, background = if (s.covers.background == id) "sinapse" else s.covers.background)) }
+        store.update { s -> s.copy(covers = s.covers.copy(uploaded = s.covers.uploaded - bg, background = if (s.covers.background == id) "ceu" else s.covers.background)) }
         overlays.uploaded = settings.covers.uploaded
         dirty = true
     }

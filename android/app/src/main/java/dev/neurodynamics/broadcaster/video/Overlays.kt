@@ -5,8 +5,9 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
@@ -20,75 +21,81 @@ import dev.neurodynamics.broadcaster.core.LowerThirdStyle
 import dev.neurodynamics.broadcaster.core.Logs
 import kotlinx.serialization.Serializable
 import java.io.File
-import kotlin.math.PI
-import kotlin.math.sin
 
-/** As famílias de cor da marca (tokens.css do repositório brand): light, medium, primary, dark. */
+/**
+ * As cores do kit de transmissão da marca (brand/broadcast/broadcast.css):
+ * quase tudo preto, a tinta clara e o Synapse só em marcas pequenas.
+ */
 object Brand {
-    class Family(val light: Int, val medium: Int, val primary: Int, val dark: Int)
-    private fun f(l: String, m: String, p: String, d: String) = Family(Color.parseColor(l), Color.parseColor(m), Color.parseColor(p), Color.parseColor(d))
-
-    val families: Map<String, Family> = mapOf(
-        "cortex" to f("#E3EFEC", "#A9CCC4", "#00594F", "#00352F"),
-        "sulco" to f("#616C68", "#1D1D1F", "#0B1210", "#050807"),
-        "pia" to f("#E8EDEB", "#C4CCC9", "#9AA5A1", "#2E3533"),
-        "medula" to f("#F7F4EE", "#E6DFD3", "#C9BFAF", "#4A453E"),
-        "ion" to f("#D9F7F2", "#93E8DB", "#5BBFB0", "#0B4F48"),
-        "neuron" to f("#E4F2E3", "#B3D9B0", "#5AA65E", "#1F4A22"),
-        "glia" to f("#E9EFEA", "#C3D3C7", "#8AA894", "#2E4636"),
-        "retina" to f("#E0E6FC", "#A9B9F6", "#3456E3", "#142A75"),
-        "nexo" to f("#E7E5FA", "#BAB4F0", "#5A4ED4", "#251C66"),
-        "dendrito" to f("#EEE8FE", "#CDBEFC", "#A78BFA", "#3B2378"),
-        "lumen" to f("#FFF9D6", "#FFEE8A", "#FFD91A", "#594A00"),
-        "ritmo" to f("#FFEDE0", "#FFCBA6", "#FF9B5E", "#6B2E08"),
-        "impulso" to f("#FFE4E6", "#FFAEB5", "#FF4F61", "#6E0A1A"),
-        "plexo" to f("#FFE6F0", "#FFB9D3", "#FF70A6", "#6B0F38"),
-        "iris" to f("#F8E7FC", "#EBBAF5", "#D676EB", "#4E0F5E"),
-    )
-    fun family(id: String): Family = families[id] ?: families.getValue("cortex")
-
-    val SYNAPSE = Color.parseColor("#CEDC00")
     val VOID = Color.parseColor("#050807")
-    val PAINEL = Color.parseColor("#0B1210")
     val INK = Color.parseColor("#E8EDEB")
     val NEVOA = Color.parseColor("#9AA5A1")
+    val GRAFITE = Color.parseColor("#616C68")
+    val SYNAPSE = Color.parseColor("#CEDC00")
+    val CORTEX = Color.parseColor("#0B1210")
+    /** a tinta da tarja clara */
+    val TINTA = Color.parseColor("#1D1D1F")
 }
 
-/** Os fundos que vêm com o app: gerados no celular, sem logo e sem foto. */
+/** Os fundos que vêm com o app: o céu da tela de espera (preto com poucos pontos) e o preto. */
 val BUILTIN_BACKGROUNDS = listOf(
-    Background("sinapse", "Sinapse", style = "campo", family = "cortex"),
-    Background("grade", "Grade", style = "grade", family = "cortex"),
-    Background("retina", "Retina", style = "ondas", family = "retina"),
-    Background("nexo", "Nexo", style = "orbita", family = "nexo"),
-    Background("ritmo", "Ritmo", style = "faixas", family = "ritmo"),
-    Background("ion", "Íon", style = "ondas", family = "ion"),
-    Background("iris", "Íris", style = "orbita", family = "iris"),
-    Background("void", "Void", style = "chapado", family = "sulco"),
-    Background("medula", "Medula", style = "chapado", family = "medula"),
+    Background("ceu", "Céu", kind = "gerado", style = "ceu", family = "sulco"),
+    Background("preto", "Preto", kind = "gerado", style = "chapado", family = "sulco"),
 )
 
 /**
- * O que cobre a câmera. [kind]: comeca, voltamos, intervalo, encerramento,
- * texto, fundo (só o fundo), logo (a logo passando sobre o fundo) ou preto.
+ * As telas de espera da marca, em laços de vídeo de 12 s (brand/broadcast/video):
+ * o celular só decodifica, sem desenhar nada. Os textos são os do kit.
+ */
+val ESPERA: Map<String, Map<String, Pair<String, String>>> = mapOf(
+    "breve" to mapOf("pt" to ("Iniciaremos em breve" to "Já já a transmissão começa."), "en" to ("Starting soon" to "The broadcast begins shortly.")),
+    "voltamos" to mapOf("pt" to ("Voltamos já" to "Fique por aqui."), "en" to ("Be right back" to "Stay with us.")),
+    "pausa" to mapOf("pt" to ("Intervalo" to "Voltamos em instantes."), "en" to ("Break" to "We return in a moment.")),
+    "fim" to mapOf("pt" to ("Obrigado por assistir" to "Até a próxima."), "en" to ("Thanks for watching" to "See you next time.")),
+    "tecnico" to mapOf("pt" to ("Estamos ajustando o sinal" to "Já voltamos."), "en" to ("Technical difficulties" to "Please stand by.")),
+)
+
+/** O vídeo da tela de espera para o formato da saída, ou null se a tela não é de vídeo. */
+fun esperaAsset(kind: String, lang: String, vertical: Boolean): String? =
+    if (kind in ESPERA) "espera/$kind-${if (lang == "en") "en" else "pt"}-${if (vertical) "9x16" else "16x9"}.mp4" else null
+
+/**
+ * O que cobre a câmera. [kind]: uma tela de espera (breve, voltamos, pausa,
+ * fim, tecnico), texto (espera com texto livre), abertura (cartão de título),
+ * fundo (só o fundo) ou preto. [extra]: a data da abertura.
  */
 @Serializable
 data class CoverSpec(
     val kind: String,
     val title: String = "",
     val subtitle: String = "",
-    val background: String = "sinapse",
+    val background: String = "ceu",
+    val extra: String = "",
+    val lang: String = "pt",
 )
+
+/** A tarja desenhada em camadas, para o render animar como no kit (a régua desce, as linhas sobem). */
+class TarjaArt(
+    val veil: Bitmap,
+    /** onde o véu fica, em pixels da saída */
+    val veilRect: RectF,
+    val rule: RectF,
+    val lines: List<TarjaLine>,
+)
+
+/** Uma linha da tarja: o bitmap e a caixa dela (que também é o recorte da animação). */
+class TarjaLine(val bmp: Bitmap, val x: Float, val y: Float)
 
 /** Os desenhos que vão por cima do vídeo: telas, tarjas e a logo. */
 class Overlays(private val context: Context) {
-    private val display: Typeface = font("fonts/Archivo.ttf", 600)
-    private val body: Typeface = font("fonts/InstrumentSans.ttf", 450)
+    private val bold: Typeface = font(700)
+    private val regular: Typeface = font(400)
     val uploadDir = File(context.filesDir, "fundos").apply { mkdirs() }
 
-    private fun font(path: String, weight: Int): Typeface = try {
-        Typeface.Builder(context.assets, path).setFontVariationSettings("'wght' $weight").build()
+    private fun font(weight: Int): Typeface = try {
+        Typeface.Builder(context.assets, "fonts/Archivo.ttf").setFontVariationSettings("'wght' $weight").build()
     } catch (e: Exception) {
-        Logs.w("Fonte $path: ${e.message}"); Typeface.DEFAULT_BOLD
+        Logs.w("Fonte Archivo $weight: ${e.message}"); if (weight >= 600) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
     }
 
     fun asset(path: String): Bitmap? = try {
@@ -96,185 +103,188 @@ class Overlays(private val context: Context) {
     } catch (e: Exception) { Logs.w("Sem o asset $path"); null }
 
     /** Os fundos disponíveis: os que vêm com o app e os enviados pelo estúdio. */
-    var uploaded: List<Background> = emptyList()
+    @Volatile var uploaded: List<Background> = emptyList()
     fun backgrounds(): List<Background> = BUILTIN_BACKGROUNDS + uploaded
     private fun bg(id: String): Background = backgrounds().firstOrNull { it.id == id } ?: BUILTIN_BACKGROUNDS.first()
 
-    /** O fundo escuro? (o texto por cima é claro) */
-    private fun dark(b: Background) = !(b.kind == "gerado" && b.family == "medula")
-
     /** Desenha um fundo, do tamanho todo. */
     fun drawBackground(c: Canvas, b: Background, w: Int, h: Int) {
-        val unit = minOf(w, h) / 1080f
-        val fam = Brand.family(b.family)
+        c.drawColor(Brand.VOID)
+        when {
+            b.kind == "imagem" -> {
+                val bmp = b.file?.let { f -> try { BitmapFactory.decodeFile(File(uploadDir, f).path) } catch (_: Exception) { null } } ?: return
+                val s = maxOf(w.toFloat() / bmp.width, h.toFloat() / bmp.height)
+                val dw = bmp.width * s; val dh = bmp.height * s
+                c.drawBitmap(bmp, null, RectF((w - dw) / 2, (h - dh) / 2, (w + dw) / 2, (h + dh) / 2), Paint(Paint.FILTER_BITMAP_FLAG))
+                bmp.recycle()
+            }
+            b.style == "ceu" -> sky(c, w, h)
+        }
+    }
+
+    /** O céu da tela de espera: 26 pontos com a mesma semente do kit, um em sete em Synapse. */
+    private fun sky(c: Canvas, w: Int, h: Int) {
+        val u = minOf(w, h) / 100f
+        var seed = 7L
+        fun rnd(): Float { seed = (seed * 1664525 + 1013904223) and 0xffffffffL; return seed / 4294967296f }
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
-        if (b.kind == "imagem") {
-            val bmp = b.file?.let { f -> try { BitmapFactory.decodeFile(File(uploadDir, f).path) } catch (_: Exception) { null } }
-            if (bmp == null) { c.drawColor(Brand.VOID); return }
-            val s = maxOf(w.toFloat() / bmp.width, h.toFloat() / bmp.height)
-            val dw = bmp.width * s; val dh = bmp.height * s
-            c.drawBitmap(bmp, null, RectF((w - dw) / 2, (h - dh) / 2, (w + dw) / 2, (h + dh) / 2), Paint(Paint.FILTER_BITMAP_FLAG))
-            bmp.recycle()
-            return
-        }
-        when (b.style) {
-            "campo" -> {
-                // o campo da marca: Cortex com dois brilhos de Axon e a grade fina (brilho só no conjunto primário)
-                c.drawColor(fam.dark)
-                val axon = Brand.family("cortex").primary
-                fun glow(cx: Float, cy: Float, r: Float, a: Int) {
-                    p.shader = RadialGradient(cx, cy, r, Color.argb(a, Color.red(axon), Color.green(axon), Color.blue(axon)), Color.TRANSPARENT, Shader.TileMode.CLAMP)
-                    c.drawCircle(cx, cy, r, p); p.shader = null
-                }
-                glow(w * 0.82f, h * 0.18f, maxOf(w, h) * 0.55f, 200)
-                glow(w * 0.12f, h * 0.95f, maxOf(w, h) * 0.45f, 140)
-                grid(c, w, h, 96f * unit, Color.argb(16, 255, 255, 255))
-            }
-            "grade" -> {
-                c.drawColor(Brand.VOID)
-                grid(c, w, h, 72f * unit, Color.argb(70, Color.red(fam.primary), Color.green(fam.primary), Color.blue(fam.primary)))
-                // marcas pequenas de Synapse em alguns cruzamentos
-                p.color = Brand.SYNAPSE
-                val step = 72f * unit; val s = 6f * unit
-                for ((i, j) in listOf(3 to 2, 11 to 5, 19 to 3, 7 to 9)) {
-                    val x = i * step; val y = j * step
-                    if (x < w && y < h) c.drawRect(x - s / 2, y - s / 2, x + s / 2, y + s / 2, p)
-                }
-            }
-            "ondas" -> {
-                // faixas onduladas chapadas, uma família em quatro tons
-                c.drawColor(fam.dark)
-                val tones = listOf(fam.primary, fam.medium, fam.light, fam.medium)
-                for ((k, tone) in tones.withIndex()) {
-                    val base = h * (0.58f + k * 0.11f)
-                    val amp = 34f * unit * (1f + k * 0.25f)
-                    val path = Path().apply {
-                        moveTo(0f, h.toFloat())
-                        var x = 0f
-                        while (x <= w) { lineTo(x, base + amp * sin((x / w * 2.2f + k * 0.37f) * PI.toFloat())); x += 8f }
-                        lineTo(w.toFloat(), h.toFloat()); close()
-                    }
-                    p.color = tone; p.alpha = if (k == 2) 255 else 255
-                    c.drawPath(path, p)
-                }
-            }
-            "orbita" -> {
-                // círculos concêntricos à direita, em dois tons (os roxos sempre em mais de um)
-                c.drawColor(fam.dark)
-                p.style = Paint.Style.STROKE
-                val cx = w * 0.78f; val cy = h * 0.52f
-                for (k in 1..9) {
-                    p.strokeWidth = (if (k % 3 == 0) 5f else 2f) * unit
-                    p.color = if (k % 3 == 0) fam.primary else fam.medium
-                    p.alpha = if (k % 3 == 0) 255 else 120
-                    c.drawCircle(cx, cy, k * 82f * unit, p)
-                }
-                p.style = Paint.Style.FILL; p.alpha = 255; p.color = fam.primary
-                c.drawCircle(cx, cy, 26f * unit, p)
-            }
-            "faixas" -> {
-                c.drawColor(fam.dark)
-                val tones = listOf(fam.primary, fam.medium, fam.primary)
-                val bw = 120f * unit
-                for ((k, tone) in tones.withIndex()) {
-                    val x0 = w * 0.55f + k * bw * 1.6f
-                    val path = Path().apply { moveTo(x0, h.toFloat()); lineTo(x0 + bw, h.toFloat()); lineTo(x0 + bw + h * 0.6f, 0f); lineTo(x0 + h * 0.6f, 0f); close() }
-                    p.color = tone; c.drawPath(path, p)
-                }
-            }
-            else -> c.drawColor(if (b.family == "medula") fam.light else fam.dark)
+        for (i in 0 until 26) {
+            val x = rnd() * w; val y = rnd() * h; rnd()
+            p.color = if (i % 7 == 0) Brand.SYNAPSE else Brand.INK
+            p.alpha = 90
+            c.drawCircle(x, y, 0.17f * u, p)
         }
     }
 
-    private fun grid(c: Canvas, w: Int, h: Int, step: Float, color: Int) {
-        val p = Paint().apply { this.color = color; strokeWidth = 1f }
-        var x = step; while (x < w) { c.drawLine(x, 0f, x, h.toFloat(), p); x += step }
-        var y = step; while (y < h) { c.drawLine(0f, y, w.toFloat(), y, p); y += step }
-    }
-
-    /** A tela inteira (do tamanho da saída), opaca. */
+    /** A tela inteira (do tamanho da saída), opaca. As telas de espera em vídeo caem aqui só se o vídeo falhar. */
     fun cover(spec: CoverSpec, w: Int, h: Int): Bitmap {
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val b = bg(spec.background)
         when (spec.kind) {
             "preto" -> c.drawColor(Color.BLACK)
-            "fundo", "logo" -> drawBackground(c, b, w, h)
+            "fundo" -> drawBackground(c, b, w, h)
+            "abertura" -> abertura(c, spec, b, w, h)
             else -> {
-                drawBackground(c, b, w, h)
-                // véu chapado sobre imagens, para o texto ler bem
-                if (b.kind == "imagem") c.drawColor(Color.argb(140, 5, 8, 7))
-                card(c, spec, w, h, dark(b) || b.kind == "imagem")
+                val (t, s) = ESPERA[spec.kind]?.let { it[spec.lang] ?: it.getValue("pt") } ?: ("" to "")
+                drawBackground(c, if (b.kind == "imagem") b else BUILTIN_BACKGROUNDS.first(), w, h)
+                if (b.kind == "imagem") c.drawColor(Color.argb(170, 5, 8, 7))
+                espera(c, spec.title.ifBlank { t }, if (spec.kind == "texto") spec.subtitle else spec.subtitle.ifBlank { s }, w, h)
             }
         }
         return bmp
     }
 
-    private fun card(c: Canvas, spec: CoverSpec, w: Int, h: Int, darkGround: Boolean) {
-        val portrait = h > w
-        val unit = (if (portrait) w else h) / 1080f
-        val margin = (if (portrait) 96f else 144f) * unit
-        val maxW = (if (portrait) w - margin * 2 else w * 0.62f).toInt()
-        val ink = if (darkGround) Color.WHITE else Brand.family("sulco").medium
-        val soft = if (darkGround) Brand.INK else Brand.family("pia").dark
-        val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = ink; typeface = display; textSize = (if (portrait) 112f else 124f) * unit; letterSpacing = -0.025f }
-        val sp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = soft; typeface = body; textSize = (if (portrait) 46f else 48f) * unit }
-        val title = spec.title
-        val tl = StaticLayout.Builder.obtain(title, 0, title.length, tp, maxW).setAlignment(Layout.Alignment.ALIGN_NORMAL).setLineSpacing(0f, 1.0f).build()
-        val sl = if (spec.subtitle.isNotBlank()) StaticLayout.Builder.obtain(spec.subtitle, 0, spec.subtitle.length, sp, maxW).setLineSpacing(0f, 1.2f).build() else null
-        val gap = 36f * unit
-        val mark = 18f * unit
-        val total = mark + gap + tl.height + (sl?.let { gap * 0.7f + it.height } ?: 0f)
-        var y = if (portrait) h * 0.40f - total / 2f else (h - total) / 2f
-        // o quadradinho de Synapse que abre os títulos da marca
-        c.drawRect(margin, y, margin + mark, y + mark, Paint().apply { color = if (darkGround) Brand.SYNAPSE else Brand.family("cortex").primary })
-        y += mark + gap
-        c.save(); c.translate(margin, y); tl.draw(c); c.restore()
-        y += tl.height
-        if (sl != null) { y += gap * 0.7f; c.save(); c.translate(margin, y); sl.draw(c); c.restore() }
-        // a assinatura da marca embaixo, pequena
-        asset(if (darkGround) "logos/imagotipo-branco.png" else "logos/imagotipo-cortex.png")?.let { logo ->
-            val lw = (if (portrait) 300f else 260f) * unit
-            val lh = lw * logo.height / logo.width
-            val ly = h - margin * (if (portrait) 1.1f else 0.7f) - lh
-            c.drawBitmap(logo, null, RectF(margin, ly, margin + lw, ly + lh), Paint(Paint.FILTER_BITMAP_FLAG))
-            logo.recycle()
-        }
-    }
-
-    /** Uma miniatura de uma tela (para o controle mostrar a tela em vez do nome dela). */
-    fun thumbnail(spec: CoverSpec, w: Int, h: Int): Bitmap = cover(spec, w, h)
+    private fun layout(text: String, p: TextPaint, width: Int, align: Layout.Alignment, spacing: Float = 1f): StaticLayout =
+        StaticLayout.Builder.obtain(text, 0, text.length, p, maxOf(1, width)).setAlignment(align).setLineSpacing(0f, spacing).setIncludePad(false).build()
 
     /**
-     * A tarja de nome: uma placa escura com o traço da família, o nome em
-     * Archivo e o cargo em Instrument Sans. Do tamanho exato do desenho.
+     * A tela de espera parada (texto livre), com as medidas do kit: a marca,
+     * o filete Synapse, o título, a frase, a malha 3×3 e o endereço embaixo.
      */
-    fun lowerThird(name: String, role: String, style: LowerThirdStyle, outW: Int, outH: Int): Bitmap {
-        val unit = minOf(outW, outH) / 1080f
-        val fam = Brand.family(style.family)
-        val accent = if (style.family == "cortex") Brand.SYNAPSE else fam.primary
-        val np = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; typeface = display; textSize = 50f * unit; letterSpacing = -0.015f }
-        val rp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = if (style.family == "cortex") Brand.NEVOA else fam.medium; typeface = body; textSize = 30f * unit }
-        val padX = 30f * unit; val padY = 22f * unit; val bar = 6f * unit; val gapBar = 22f * unit
-        val maxText = outW * 0.7f
-        val nm = TextUtils.ellipsize(name, np, maxText, TextUtils.TruncateAt.END).toString()
-        val rl = if (role.isBlank()) "" else TextUtils.ellipsize(role, rp, maxText, TextUtils.TruncateAt.END).toString()
-        val textW = maxOf(np.measureText(nm), if (rl.isEmpty()) 0f else rp.measureText(rl))
-        val nh = np.fontMetrics.let { it.descent - it.ascent }
-        val rh = if (rl.isEmpty()) 0f else rp.fontMetrics.let { it.descent - it.ascent } + 4f * unit
-        val bw = (padX + bar + gapBar + textW + padX).toInt(); val bh = (padY * 2 + nh + rh).toInt()
-        val bmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
-        val c = Canvas(bmp)
-        val r = 16f * unit
-        val plate = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(228, 11, 18, 16) }
-        c.drawRoundRect(RectF(0f, 0f, bw.toFloat(), bh.toFloat()), r, r, plate)
-        val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.style = Paint.Style.STROKE; strokeWidth = 1.5f * unit; color = Color.argb(34, 255, 255, 255) }
-        c.drawRoundRect(RectF(0.75f * unit, 0.75f * unit, bw - 0.75f * unit, bh - 0.75f * unit), r, r, line)
-        val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accent }
-        c.drawRoundRect(RectF(padX, padY + 4f * unit, padX + bar, bh - padY - 4f * unit), bar / 2, bar / 2, barPaint)
-        val x = padX + bar + gapBar
-        c.drawText(nm, x, padY - np.fontMetrics.ascent, np)
-        if (rl.isNotEmpty()) c.drawText(rl, x, padY + nh + 4f * unit - rp.fontMetrics.ascent, rp)
-        return bmp
+    private fun espera(c: Canvas, title: String, sub: String, w: Int, h: Int) {
+        val u = minOf(w, h) / 100f
+        val logo = asset("logos/imagotipo-branco.png")
+        val lw = minOf(46f * u, w * 0.56f); val lh = logo?.let { lw * it.height / it.width } ?: 0f
+        val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Brand.INK; typeface = bold; textSize = 4.6f * u; letterSpacing = -0.02f }
+        val sp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Brand.NEVOA; typeface = regular; textSize = 2.3f * u }
+        val tl = layout(title, tp, (w * 0.8f).toInt(), Layout.Alignment.ALIGN_CENTER, 1.05f)
+        val sl = sub.takeIf { it.isNotBlank() }?.let { layout(it, sp, (60f * u).toInt(), Layout.Alignment.ALIGN_CENTER, 1.4f) }
+        val gap = 5.5f * u; val filH = 0.28f * u; val grid = 5f * u
+        val msgH = tl.height + (sl?.let { 1.6f * u + it.height } ?: 0f)
+        val total = lh + gap + filH + gap + msgH + gap + grid
+        var y = (h - total) / 2f
+        logo?.let { c.drawBitmap(it, null, RectF((w - lw) / 2, y, (w + lw) / 2, y + lh), Paint(Paint.FILTER_BITMAP_FLAG)); it.recycle() }
+        y += lh + gap
+        c.drawRect(w / 2f - 3f * u, y, w / 2f + 3f * u, y + filH, Paint().apply { color = Brand.SYNAPSE })
+        y += filH + gap
+        c.save(); c.translate((w - tl.width) / 2f, y); tl.draw(c); c.restore()
+        y += tl.height
+        sl?.let { y += 1.6f * u; c.save(); c.translate((w - it.width) / 2f, y); it.draw(c); c.restore(); y += it.height }
+        y += gap
+        // a malha de squircles, com o do meio aceso
+        val cell = (grid - 2 * 0.7f * u) / 3f
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        for (i in 0 until 9) {
+            val cx = w / 2f - grid / 2f + (i % 3) * (cell + 0.7f * u)
+            val cy = y + (i / 3) * (cell + 0.7f * u)
+            p.color = if (i == 4) Brand.SYNAPSE else Brand.INK
+            p.alpha = if (i == 4) 255 else 46
+            c.drawRoundRect(RectF(cx, cy, cx + cell, cy + cell), cell * 0.32f, cell * 0.32f, p)
+        }
+        val fp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Brand.GRAFITE; typeface = regular; textSize = 1.8f * u; textAlign = Paint.Align.CENTER }
+        c.drawText("neurodynamics.dev", w / 2f, h - 4f * u - fp.descent(), fp)
+    }
+
+    /** A abertura: cartão de título em tela cheia, com a imagem de fundo (se houver) sob um véu. */
+    private fun abertura(c: Canvas, spec: CoverSpec, b: Background, w: Int, h: Int) {
+        val u = minOf(w, h) / 100f
+        drawBackground(c, if (b.kind == "imagem") b else BUILTIN_BACKGROUNDS[1], w, h)
+        c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), Paint().apply {
+            shader = LinearGradient(0f, 0f, w.toFloat(), 0f, intArrayOf(Color.argb(235, 5, 8, 7), Color.argb(140, 5, 8, 7), Color.argb(51, 5, 8, 7)),
+                floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+        })
+        asset("logos/imagotipo-branco.png")?.let {
+            val lw = 26f * u; val lh = lw * it.height / it.width
+            c.drawBitmap(it, null, RectF(8f * u, 7f * u, 8f * u + lw, 7f * u + lh), Paint(Paint.FILTER_BITMAP_FLAG)); it.recycle()
+        }
+        val maxW = minOf(w * 0.8f, 130f * u).toInt()
+        val hp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Brand.INK; typeface = bold; textSize = 10f * u; letterSpacing = -0.04f }
+        val sp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Brand.NEVOA; typeface = regular; textSize = 3f * u }
+        val dp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Brand.GRAFITE; typeface = regular; textSize = 2.2f * u }
+        val hl = layout(spec.title, hp, maxW, Layout.Alignment.ALIGN_NORMAL, 0.96f)
+        val sl = spec.subtitle.takeIf { it.isNotBlank() }?.let { layout(it, sp, minOf(maxW, (80f * u).toInt()), Layout.Alignment.ALIGN_NORMAL, 1.35f) }
+        val dl = spec.extra.takeIf { it.isNotBlank() }?.let { layout(it, dp, maxW, Layout.Alignment.ALIGN_NORMAL) }
+        val gap = 3f * u
+        val parts = listOfNotNull(hl, sl, dl)
+        val total = 0.4f * u + parts.sumOf { (gap + it.height).toDouble() }.toFloat()
+        var y = h - 10f * u - total
+        c.drawRect(8f * u, y, 17f * u, y + 0.4f * u, Paint().apply { color = Brand.SYNAPSE })
+        y += 0.4f * u
+        parts.forEach { l -> y += gap; c.save(); c.translate(8f * u, y); l.draw(c); c.restore(); y += l.height }
+    }
+
+    /**
+     * A tarja aprovada no kit da marca: sem caixa, só o nome grande, o título
+     * embaixo, a régua Synapse à esquerda (ou à direita) e uma sombra suave
+     * atrás. Escura (texto claro) ou clara (texto escuro). As medidas são as
+     * do CSS, em vmin; no 9:16 ela sobe para fugir dos botões das plataformas.
+     */
+    fun tarja(name: String, role: String, style: LowerThirdStyle, outW: Int, outH: Int): TarjaArt {
+        val u = minOf(outW, outH) / 100f
+        val right = style.position == "dir" || style.position == "direita"
+        val light = style.estilo == "claro"
+        val ink = if (light) Brand.TINTA else Brand.INK
+        val maxW = minOf(outW * 0.78f, 120f * u) - 3.6f * u
+        val np = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = ink; typeface = bold; textSize = 6.4f * u; letterSpacing = -0.03f
+            if (!light) setShadowLayer(1.2f * u, 0f, 0.2f * u, Color.argb(89, 0, 0, 0))
+        }
+        val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = ink; typeface = regular; textSize = 2.9f * u }
+        val texts = listOf(name to np, role to tp).filter { it.first.isNotBlank() }
+        val lineHeights = floatArrayOf(1.02f, 1.2f)
+        val shadowPad = if (light) 0f else 1.6f * u
+        // cada linha vira um bitmap do tamanho da caixa dela (com folga para a sombra do nome)
+        val boxes = texts.mapIndexed { i, (t, p) ->
+            val txt = TextUtils.ellipsize(t, p, maxW, TextUtils.TruncateAt.END).toString()
+            val fm = p.fontMetrics
+            val lh = p.textSize * lineHeights[i]
+            val boxH = lh + 0.3f * u
+            val tw = p.measureText(txt)
+            val pad = if (i == 0) shadowPad else 0f
+            val bmp = Bitmap.createBitmap((tw + pad * 2).toInt().coerceAtLeast(1), (boxH + pad * 2).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+            val baseline = pad + (lh - (fm.descent - fm.ascent)) / 2f - fm.ascent
+            Canvas(bmp).drawText(txt, pad, baseline, p)
+            Triple(bmp, tw, pad)
+        }
+        val gap = 1f * u
+        val textH = boxes.mapIndexed { i, b -> b.first.height - 2 * b.third + (if (i > 0) gap else 0f) }.sum()
+        val padY = 0.8f * u; val padX = 3.6f * u
+        val painelH = padY * 2 + textH
+        val textW = boxes.maxOfOrNull { it.second } ?: 0f
+        val painelW = padX + textW
+        val bottom = outH - (if (outH > outW) 22f else 7f) * u
+        val top = bottom - painelH
+        val left = if (right) outW - 6f * u - painelW else 6f * u
+        val rule = if (right) RectF(left + painelW - 0.5f * u, top, left + painelW, bottom) else RectF(left, top, left + 0.5f * u, bottom)
+        var y = top + padY
+        val lines = boxes.mapIndexed { i, (bmp, tw, pad) ->
+            if (i > 0) y += gap
+            val x = if (right) left + painelW - padX - tw else left + padX
+            val l = TarjaLine(bmp, x - pad, y - pad)
+            y += bmp.height - 2 * pad
+            l
+        }
+        // o véu: uma elipse de 110×60 vmin, escura (ou clara), que some nas bordas; em resolução baixa, é só um degradê
+        val vw = 110f * u; val vh = 60f * u
+        val veilRect = if (right) RectF(left + painelW + 14f * u - vw, bottom + 16f * u - vh, left + painelW + 14f * u, bottom + 16f * u)
+            else RectF(left - 14f * u, bottom + 16f * u - vh, left - 14f * u + vw, bottom + 16f * u)
+        val bw = 220; val bh = (bw * vh / vw).toInt()
+        val veil = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
+        val center = if (light) Color.argb(209, 232, 237, 235) else Color.argb(199, 5, 8, 7)
+        val g = RadialGradient(bw / 2f, bh / 2f, bw / 2f, intArrayOf(center, Color.argb(0, Color.red(center), Color.green(center), Color.blue(center))), null, Shader.TileMode.CLAMP)
+        g.setLocalMatrix(Matrix().apply { setScale(1f, bh.toFloat() / bw, bw / 2f, bh / 2f) })
+        Canvas(veil).drawRect(0f, 0f, bw.toFloat(), bh.toFloat(), Paint().apply { shader = g })
+        return TarjaArt(veil, veilRect, rule, lines)
     }
 }

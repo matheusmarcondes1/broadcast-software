@@ -10,7 +10,6 @@ import android.opengl.EGLSurface
 import android.opengl.GLES11Ext
 import android.opengl.GLES20
 import android.opengl.GLUtils
-import android.opengl.Matrix
 import dev.neurodynamics.broadcaster.ptz.Box
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -140,7 +139,7 @@ class QuadProgram(external: Boolean) {
     fun release() { GLES20.glDeleteProgram(id) }
 
     companion object {
-        val IDENTITY = FloatArray(16).also { Matrix.setIdentityM(it, 0) }
+        val IDENTITY = floatArrayOf(1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f)
         private fun floats(vararg f: Float): FloatBuffer =
             ByteBuffer.allocateDirect(f.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer().put(f).also { it.position(0) }
         private val QUAD_POS = floats(-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f)
@@ -250,7 +249,19 @@ object TexMath {
         c, f, 0f, 1f,
     )
 
-    fun mul(l: FloatArray, r: FloatArray): FloatArray = FloatArray(16).also { Matrix.multiplyMM(it, 0, l, 0, r, 0) }
+    /** l × r, matrizes 4×4 em colunas (como o android.opengl.Matrix, mas testável fora do aparelho). */
+    fun mul(l: FloatArray, r: FloatArray): FloatArray {
+        val o = FloatArray(16)
+        for (c in 0 until 4) for (row in 0 until 4) {
+            var s = 0f
+            for (k in 0 until 4) s += l[k * 4 + row] * r[c * 4 + k]
+            o[c * 4 + row] = s
+        }
+        return o
+    }
+
+    /** Aplica a matriz a um ponto (s, t) e devolve o resultado. */
+    fun apply(m: FloatArray, s: Float, t: Float): Pair<Float, Float> = (m[0] * s + m[4] * t + m[12]) to (m[1] * s + m[5] * t + m[13])
 
     /**
      * Saída (u, v) → coordenada de textura da câmera, antes da matriz do
@@ -300,4 +311,39 @@ object TexMath {
     fun letterbox(srcAspect: Float, dstAspect: Float): FloatArray =
         if (srcAspect > dstAspect) affine(1f, 0f, 0f, 0f, dstAspect / srcAspect, 0f)
         else affine(srcAspect / dstAspect, 0f, 0f, 0f, 1f, 0f)
+}
+
+/**
+ * Uma curva de easing do CSS (cubic-bezier), para o render animar com as
+ * mesmas curvas do kit de transmissão da marca.
+ */
+class Bezier(private val x1: Float, private val y1: Float, private val x2: Float, private val y2: Float) {
+    private fun coord(t: Float, a: Float, b: Float): Float { val u = 1 - t; return 3 * u * u * t * a + 3 * u * t * t * b + t * t * t }
+    private fun slope(t: Float, a: Float, b: Float): Float { val u = 1 - t; return 3 * u * u * a + 6 * u * t * (b - a) + 3 * t * t * (1 - b) }
+
+    fun at(x: Float): Float {
+        if (x <= 0f) return 0f
+        if (x >= 1f) return 1f
+        var t = x
+        repeat(6) {
+            val d = slope(t, x1, x2)
+            if (kotlin.math.abs(d) < 1e-5f) return@repeat
+            t -= (coord(t, x1, x2) - x) / d
+        }
+        // se o Newton escapou, cai para a bissecção
+        if (t !in 0f..1f || kotlin.math.abs(coord(t, x1, x2) - x) > 1e-3f) {
+            var lo = 0f; var hi = 1f
+            repeat(30) { t = (lo + hi) / 2; if (coord(t, x1, x2) < x) lo = t else hi = t }
+        }
+        return coord(t, y1, y2)
+    }
+
+    companion object {
+        /** --ease do kit: cubic-bezier(.16, 1, .3, 1) */
+        val OUT = Bezier(0.16f, 1f, 0.3f, 1f)
+        /** o "ease" padrão do CSS */
+        val EASE = Bezier(0.25f, 0.1f, 0.25f, 1f)
+        /** o "ease-in" do CSS */
+        val IN = Bezier(0.42f, 0f, 1f, 1f)
+    }
 }

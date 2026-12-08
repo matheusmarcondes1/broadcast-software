@@ -122,7 +122,7 @@ class Om7(private val context: Context) {
     }
 
     /** Procura o gimbal. Deixe-o ligado e procurando o celular (luz piscando). */
-    fun scan() = handler.post {
+    fun scan(): Boolean = handler.post {
         if (!hasPermission()) { update { it.copy(state = "sem_permissao", error = "Falta a permissão de Bluetooth: permita na tela do celular") }; return@post }
         val adapter = bt?.adapter
         if (adapter == null || !adapter.isEnabled) { update { it.copy(state = "erro", error = "Ligue o Bluetooth do celular") }; return@post }
