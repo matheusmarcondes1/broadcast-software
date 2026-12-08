@@ -78,6 +78,13 @@ Os mesmos pelo WebSocket e por `POST /api/cmd`:
   `gimbal.scan`, `gimbal.connect {name}`, `gimbal.disconnect`,
   `gimbal.settings {gimbal}`
 - **Zoom**: `zoom.rate {r}` (a alavanca, −1 a 1), `zoom.set {zoom, ms}`
+- **Seguimento de pessoa**: `follow.set {follow}` (`{enabled, smoothness,
+  useGimbal}`: o interruptor geral, a rapidez de 0 a 1 e se o gimbal
+  acompanha), `follow.next` (a próxima pessoa, da esquerda para a direita),
+  `follow.target {id}` (a pessoa tocada na câmera inteira). Uma cena segue
+  quando tem `follow: true`; o estado traz `follow {settings, active,
+  available, target, people: [{id, x, y, w, h}], rate, note}`, com as caixas
+  no espaço do quadro inteiro (0 a 1)
 - **Telas**: `cover.show {kind, sting?}`, `cover.hide {sting?}`,
   `covers.set {covers}`, `background.remove {id}`, `sting.play`
 - **Nomes na tela**: `lt.show {name, role}`, `lt.hide`, `lts.set {list}`,

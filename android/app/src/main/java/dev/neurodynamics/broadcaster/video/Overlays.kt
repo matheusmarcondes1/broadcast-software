@@ -37,8 +37,30 @@ object Brand {
     val TINTA = Color.parseColor("#1D1D1F")
 }
 
-/** Os fundos que vêm com o app: o céu da tela de espera (preto com poucos pontos) e o preto. */
-val BUILTIN_BACKGROUNDS = listOf(
+/**
+ * Os papéis de parede da marca (assets/papeis, em 16:9 e 9:16), recortados
+ * para tirar a assinatura pequena que vinha no canto: a tela já tem a marca.
+ */
+val PAPEIS = listOf(
+    "canelado-synapse" to "Canelado Synapse",
+    "flautas-teal" to "Flautas teal",
+    "martelado-glacial" to "Martelado glacial",
+    "tijolos-de-vidro" to "Tijolos de vidro",
+    "vidro-liquido" to "Vidro líquido",
+    "canelado-ondulado" to "Canelado ondulado",
+    "fresnel-prata" to "Fresnel prata",
+    "ondas-lavanda" to "Ondas lavanda",
+    "prisma" to "Prisma",
+    "nevoa-canelada" to "Névoa canelada",
+    "diagonal-coral" to "Diagonal coral",
+    "voronoi" to "Voronoi",
+)
+
+/** O fundo que vem marcado: um papel de parede escuro, com o risco Synapse. */
+const val FUNDO_PADRAO = "canelado-synapse"
+
+/** Os fundos que vêm com o app: os papéis de parede, o céu do kit (preto com poucos pontos) e o preto. */
+val BUILTIN_BACKGROUNDS = PAPEIS.map { (slug, nome) -> Background(slug, nome, kind = "papel", style = slug, family = "cortex") } + listOf(
     Background("ceu", "Céu", kind = "gerado", style = "ceu", family = "sulco"),
     Background("preto", "Preto", kind = "gerado", style = "chapado", family = "sulco"),
 )
@@ -106,6 +128,38 @@ class Overlays(private val context: Context) {
     @Volatile var uploaded: List<Background> = emptyList()
     fun backgrounds(): List<Background> = BUILTIN_BACKGROUNDS + uploaded
     private fun bg(id: String): Background = backgrounds().firstOrNull { it.id == id } ?: BUILTIN_BACKGROUNDS.first()
+    private val ceu get() = BUILTIN_BACKGROUNDS.first { it.id == "ceu" }
+    private val preto get() = BUILTIN_BACKGROUNDS.first { it.id == "preto" }
+
+    /** Uma imagem de verdade por trás (papel de parede ou enviada), e não o céu ou o preto. */
+    fun isPicture(b: Background) = b.kind == "imagem" || b.kind == "papel"
+    fun hasPicture(id: String) = isPicture(bg(id))
+
+    /**
+     * O fundo das telas de espera em vídeo: a imagem escurecida o bastante
+     * para o texto claro do kit ler bem (as claras escurecem mais).
+     */
+    fun underlay(id: String, w: Int, h: Int): Bitmap {
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        drawBackground(c, bg(id), w, h)
+        veil(c, bmp, w, h)
+        return bmp
+    }
+
+    /** Um véu Void por cima, na medida da claridade da imagem (a média fica perto de 16%). */
+    private fun veil(c: Canvas, bmp: Bitmap, w: Int, h: Int) {
+        val small = Bitmap.createScaledBitmap(bmp, 32, 18, true)
+        var sum = 0.0
+        for (y in 0 until small.height) for (x in 0 until small.width) {
+            val p = small.getPixel(x, y)
+            sum += (0.2126 * Color.red(p) + 0.7152 * Color.green(p) + 0.0722 * Color.blue(p)) / 255.0
+        }
+        small.recycle()
+        val mean = (sum / (32 * 18)).toFloat().coerceAtLeast(0.01f)
+        val a = (1f - 0.16f / mean).coerceIn(0.45f, 0.86f)
+        c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), Paint().apply { color = Brand.VOID; alpha = (a * 255).toInt() })
+    }
 
     /** Desenha um fundo, do tamanho todo. */
     fun drawBackground(c: Canvas, b: Background, w: Int, h: Int) {
@@ -113,6 +167,13 @@ class Overlays(private val context: Context) {
         when {
             b.kind == "imagem" -> {
                 val bmp = b.file?.let { f -> try { BitmapFactory.decodeFile(File(uploadDir, f).path) } catch (_: Exception) { null } } ?: return
+                val s = maxOf(w.toFloat() / bmp.width, h.toFloat() / bmp.height)
+                val dw = bmp.width * s; val dh = bmp.height * s
+                c.drawBitmap(bmp, null, RectF((w - dw) / 2, (h - dh) / 2, (w + dw) / 2, (h + dh) / 2), Paint(Paint.FILTER_BITMAP_FLAG))
+                bmp.recycle()
+            }
+            b.kind == "papel" -> {
+                val bmp = asset("papeis/${b.style}-${if (h > w) "9x16" else "16x9"}.jpg") ?: return
                 val s = maxOf(w.toFloat() / bmp.width, h.toFloat() / bmp.height)
                 val dw = bmp.width * s; val dh = bmp.height * s
                 c.drawBitmap(bmp, null, RectF((w - dw) / 2, (h - dh) / 2, (w + dw) / 2, (h + dh) / 2), Paint(Paint.FILTER_BITMAP_FLAG))
@@ -147,8 +208,8 @@ class Overlays(private val context: Context) {
             "abertura" -> abertura(c, spec, b, w, h)
             else -> {
                 val (t, s) = ESPERA[spec.kind]?.let { it[spec.lang] ?: it.getValue("pt") } ?: ("" to "")
-                drawBackground(c, if (b.kind == "imagem") b else BUILTIN_BACKGROUNDS.first(), w, h)
-                if (b.kind == "imagem") c.drawColor(Color.argb(170, 5, 8, 7))
+                drawBackground(c, if (isPicture(b)) b else ceu, w, h)
+                if (isPicture(b)) veil(c, bmp, w, h)
                 espera(c, spec.title.ifBlank { t }, if (spec.kind == "texto") spec.subtitle else spec.subtitle.ifBlank { s }, w, h)
             }
         }
@@ -199,7 +260,7 @@ class Overlays(private val context: Context) {
     /** A abertura: cartão de título em tela cheia, com a imagem de fundo (se houver) sob um véu. */
     private fun abertura(c: Canvas, spec: CoverSpec, b: Background, w: Int, h: Int) {
         val u = minOf(w, h) / 100f
-        drawBackground(c, if (b.kind == "imagem") b else BUILTIN_BACKGROUNDS[1], w, h)
+        drawBackground(c, if (isPicture(b)) b else preto, w, h)
         c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), Paint().apply {
             shader = LinearGradient(0f, 0f, w.toFloat(), 0f, intArrayOf(Color.argb(235, 5, 8, 7), Color.argb(140, 5, 8, 7), Color.argb(51, 5, 8, 7)),
                 floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)

@@ -63,7 +63,7 @@ android {
     }
 
     androidResources {
-        noCompress += listOf("mp4")
+        noCompress += listOf("tflite", "mp4")
     }
 
     // A interface web (controle e estúdio) vem do build do web/ (npm run build).
@@ -107,6 +107,8 @@ dependencies {
 
     // QR do endereço do controle
     implementation("com.google.zxing:core:3.5.3")
+    // o seguimento de pessoa: detector no próprio celular (EfficientDet-Lite0)
+    implementation("com.google.mediapipe:tasks-vision:0.10.26")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")

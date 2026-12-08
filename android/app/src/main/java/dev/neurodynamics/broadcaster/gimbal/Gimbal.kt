@@ -44,6 +44,12 @@ class Gimbal(private val om7: Om7) {
     private var joyYaw = 0f
     private var joyPitch = 0f
     private var joyAtMs = 0L
+    /** o seguimento de pessoa: a velocidade pedida e a que está saindo (com aceleração limitada) */
+    private var trackYaw = 0f
+    private var trackPitch = 0f
+    private var trackAtMs = 0L
+    private var trackVy = 0f
+    private var trackVp = 0f
     private var lastTickMs = 0L
     private var plan: Plan? = null
     private var moveToken = 0
@@ -76,6 +82,18 @@ class Gimbal(private val om7: Om7) {
         joyYaw = curve(x.coerceIn(-1f, 1f)) * maxDps
         joyPitch = curve(y.coerceIn(-1f, 1f)) * maxDps
         joyAtMs = SystemClock.elapsedRealtime()
+        ensureTicking()
+    }
+
+    /**
+     * O seguimento de pessoa pede velocidades, em graus por segundo. Cede a
+     * vez ao joystick e às transições de cena, acelera e freia aos poucos e
+     * para sozinho se os pedidos pararem de chegar.
+     */
+    fun track(yawDps: Float, pitchDps: Float) = handler.post {
+        trackYaw = yawDps.coerceIn(-TRACK_MAX_DPS, TRACK_MAX_DPS)
+        trackPitch = pitchDps.coerceIn(-TRACK_MAX_DPS, TRACK_MAX_DPS)
+        trackAtMs = SystemClock.elapsedRealtime()
         ensureTicking()
     }
 
@@ -115,6 +133,7 @@ class Gimbal(private val om7: Om7) {
         runningMove = null
         cancelPlan()
         joyYaw = 0f; joyPitch = 0f
+        trackYaw = 0f; trackPitch = 0f; trackVy = 0f; trackVp = 0f; trackAtMs = 0L
         if (ready) om7.speed(0, 0, 1)
         moving = false
         onChange?.invoke()
@@ -153,6 +172,15 @@ class Gimbal(private val om7: Om7) {
             } else if (now - joyAtMs < JOY_TIMEOUT_MS) {
                 vy = joyYaw; vp = joyPitch
             }
+            // o seguimento só anda quando nada mais está mexendo o gimbal
+            val tracking = p == null && now - joyAtMs >= JOY_TIMEOUT_MS && now - trackAtMs < TRACK_TIMEOUT_MS
+            val wantVy = if (tracking) trackYaw else 0f
+            val wantVp = if (tracking) trackPitch else 0f
+            val dv = TRACK_ACCEL * dt
+            trackVy += (wantVy - trackVy).coerceIn(-dv, dv)
+            trackVp += (wantVp - trackVp).coerceIn(-dv, dv)
+            if (!tracking && (p != null || now - joyAtMs < JOY_TIMEOUT_MS)) { trackVy = 0f; trackVp = 0f }
+            if (p == null && now - joyAtMs >= JOY_TIMEOUT_MS) { vy = trackVy; vp = trackVp }
             val wasMoving = moving
             moving = abs(vy) > 0.05f || abs(vp) > 0.05f
             if (ready && (moving || wasMoving)) {
@@ -164,7 +192,7 @@ class Gimbal(private val om7: Om7) {
                 pitch = (pitch + vp * dt).coerceIn(-PITCH_RANGE, PITCH_RANGE)
             }
             if (moving || wasMoving) onChange?.invoke()
-            if (moving || plan != null || now - joyAtMs < JOY_TIMEOUT_MS) handler.postDelayed(this, TICK_MS)
+            if (moving || plan != null || now - joyAtMs < JOY_TIMEOUT_MS || now - trackAtMs < TRACK_TIMEOUT_MS) handler.postDelayed(this, TICK_MS)
             else { ticking = false; moving = false; onChange?.invoke() }
         }
     }
@@ -175,6 +203,10 @@ class Gimbal(private val om7: Om7) {
         const val MAX_DPS = 90f
         const val TICK_MS = 100L
         const val JOY_TIMEOUT_MS = 450L
+        const val TRACK_TIMEOUT_MS = 700L
+        const val TRACK_MAX_DPS = 30f
+        /** graus por segundo, por segundo */
+        const val TRACK_ACCEL = 60f
         const val YAW_RANGE = 170f
         const val PITCH_RANGE = 90f
     }

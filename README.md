@@ -23,10 +23,17 @@ tudo isso e mais um pouco.
   Cenas e telas, Manual (joystick do gimbal e zoom), Microfones e Visual
   (fundos, nomes na tela, orientação, calibrar o gimbal). Tocar na barra
   de status abre a curva da bateria e da temperatura.
-- **O estúdio** (no app do computador) faz tudo o que o controle faz e
-  mais: o mapa das cenas, os movimentos programados, a câmera inteira, os
-  medidores de áudio com dicas de ganho e ruído, a live, quem está
-  conectado (com o QR para novos controles) e a galeria.
+- **O estúdio** (no app do computador) ocupa a tela toda, sem rolar: à
+  esquerda, sempre à vista, o programa com as cenas e a câmera inteira; à
+  direita, abas com o mapa das cenas, o manual e os movimentos, as telas,
+  os textos e a tarja, o áudio com dicas de ganho e ruído, a live e quem
+  está conectado, o celular e a galeria, e o computador. F11 deixa em
+  tela cheia.
+- **Seguir a pessoa**: numa cena marcada para seguir (vem uma pronta,
+  "Seguindo quem fala"), o celular acha as pessoas na imagem e o recorte e
+  o gimbal acompanham a escolhida. No estúdio, o interruptor **Seguir
+  pessoas** fica no alto da câmera inteira; clicar numa caixa escolhe quem
+  seguir. Fora dessas cenas, nada disso roda (poupa bateria e calor).
 
 ## Instalar e testar
 
@@ -48,7 +55,8 @@ O passo a passo da primeira vez, do zero, está em
    cena) e troque entre elas com um toque. O **Manual** tem o joystick e
    a alavanca de zoom.
 4. **Telas** cobre o programa com Voltamos já, Começa já, Intervalo,
-   Encerramento e outras, com a vinheta da marca se quiser. **Visual**
+   Encerramento e outras, com a vinheta da marca se quiser. Por trás delas
+   vai um dos papéis de parede da marca (escolha no estúdio, em Telas). **Visual**
    põe o nome de quem fala na tela.
 5. **Gravar** grava o programa em MP4 na galeria do celular. O botão da
    câmera tira uma foto na hora.

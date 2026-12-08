@@ -362,11 +362,13 @@ function trusted(e) {
 /* ---------------- janela ---------------- */
 function createWindow() {
   win = new BrowserWindow({
-    width: 1440, height: 900, minWidth: 1024, minHeight: 640, backgroundColor: "#000000", title: "NeuroDynamics Broadcaster",
+    width: 1440, height: 900, minWidth: 1024, minHeight: 640, backgroundColor: "#000000", title: "NeuroDynamics Broadcaster", show: false,
     icon: path.join(__dirname, "branding", "icon.png"),
     webPreferences: { preload: path.join(__dirname, "preload.cjs"), contextIsolation: true, sandbox: true, nodeIntegration: false },
   });
   Menu.setApplicationMenu(null);
+  // o estúdio ocupa a tela toda (sem rolar); F11 tira até a barra do Windows
+  win.once("ready-to-show", () => { win.maximize(); win.show(); });
   const wc = win.webContents;
   wc.setWindowOpenHandler(({ url }) => { if (/^https?:/i.test(url)) shell.openExternal(url); return { action: "deny" }; });
   wc.on("will-navigate", (e, url) => {
@@ -382,6 +384,8 @@ function createWindow() {
   wc.on("before-input-event", (e, i) => {
     if (i.type !== "keyDown") return;
     if (i.key === "F5") { e.preventDefault(); wc.reload(); }
+    else if (i.key === "F11") { e.preventDefault(); win.setFullScreen(!win.isFullScreen()); }
+    else if (i.key === "Escape" && win.isFullScreen()) win.setFullScreen(false);
     else if (i.control && i.shift && i.key.toLowerCase() === "i") { e.preventDefault(); wc.toggleDevTools(); }
   });
   win.loadFile(LOCAL_PAGE);

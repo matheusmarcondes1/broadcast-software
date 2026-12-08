@@ -2,6 +2,11 @@ package dev.neurodynamics.broadcaster.remote
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import android.graphics.Rect
 import android.media.MediaMetadataRetriever
 import android.util.LruCache
 import dev.neurodynamics.broadcaster.BuildConfig
@@ -230,9 +235,11 @@ class RemoteServer(private val context: Context, private val core: Engine, priva
                     val video = esperaAsset(kind, lang, h > w)
                     val t = s.covers.texts[kind]
                     val spec = CoverSpec(kind, q["title"] ?: t?.title ?: "", q["subtitle"] ?: t?.subtitle ?: "", q["bg"] ?: s.covers.background, q["extra"] ?: t?.extra ?: "", lang)
-                    val key = if (video != null) "v:$video:$w" else "c:$spec:$w:$h:${s.covers.uploaded.size}"
+                    val key = if (video != null) "v:$video:$w:${spec.background}:${s.covers.uploaded.size}" else "c:$spec:$w:$h:${s.covers.uploaded.size}"
                     val bytes = thumbs.get(key) ?: withContext(Dispatchers.Default) {
-                        val frame = video?.let { videoFrame(it, w, h) }
+                        val frame = video?.let { videoFrame(it, w, h) }?.let { f ->
+                            if (core.overlays.hasPicture(spec.background)) screenOver(core.overlays.underlay(spec.background, w, h), f) else f
+                        }
                         jpeg(frame ?: core.overlays.cover(spec, w, h), 82)
                     }.also { thumbs.put(key, it) }
                     call.response.header(HttpHeaders.CacheControl, "no-cache")
@@ -426,6 +433,13 @@ class RemoteServer(private val context: Context, private val core: Engine, priva
         r.release()
         f
     } catch (e: Exception) { Logs.w("Quadro de $asset: ${e.message}"); null }
+
+    /** O laço por cima do papel de parede, como o render faz (mistura "tela"). */
+    private fun screenOver(under: Bitmap, frame: Bitmap): Bitmap {
+        Canvas(under).drawBitmap(frame, null, Rect(0, 0, under.width, under.height), Paint(Paint.FILTER_BITMAP_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.SCREEN) })
+        frame.recycle()
+        return under
+    }
 
     /** O tamanho das miniaturas, no formato da saída. */
     private fun thumbSize(long: Int?): Pair<Int, Int> {

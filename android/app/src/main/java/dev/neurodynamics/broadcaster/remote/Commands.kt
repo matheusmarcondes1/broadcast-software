@@ -3,6 +3,7 @@ package dev.neurodynamics.broadcaster.remote
 import dev.neurodynamics.broadcaster.core.AudioSettings
 import dev.neurodynamics.broadcaster.core.CoverSettings
 import dev.neurodynamics.broadcaster.core.Engine
+import dev.neurodynamics.broadcaster.core.FollowSettings
 import dev.neurodynamics.broadcaster.core.GimbalSettings
 import dev.neurodynamics.broadcaster.core.LowerThird
 import dev.neurodynamics.broadcaster.core.LowerThirdStyle
@@ -52,6 +53,9 @@ object Commands {
             "gimbal.connect" -> e.om7.connect(m.str("name") ?: return "falta name")
             "gimbal.disconnect" -> e.om7.disconnect()
             "gimbal.settings" -> e.setGimbalSettings(m.obj("gimbal", GimbalSettings.serializer()) ?: return "falta gimbal")
+            "follow.set" -> e.setFollow(m.obj("follow", FollowSettings.serializer()) ?: return "falta follow")
+            "follow.next" -> e.followNext()
+            "follow.target" -> e.followPerson(m.i("id") ?: return "falta id")
             "zoom.rate" -> e.zoomRate(m.f("r") ?: 0f)
             "zoom.set" -> e.setZoom(m.f("zoom") ?: return "falta zoom", m.i("ms") ?: 400)
             // telas por cima
