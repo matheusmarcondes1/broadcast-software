@@ -48,61 +48,66 @@ test("nome livre quando já existe um arquivo diferente", () => {
   assert.equal(onedrive.freeName(f), path.join(root, "v (celular 2).mp4"));
 });
 
-/** Um celular de mentira com uma pasta e três arquivos. */
-function fakePhone(files) {
-  const marcados = [];
+/** Um celular de mentira com a galeria dada. */
+function fakePhone(items) {
   return {
-    marcados,
-    pastas: async () => [{ caminho: "2026/2026-12-07 Oficina" }],
-    arquivos: async () => files.map((f) => Object.assign({ caminho: "2026/2026-12-07 Oficina/" + f.nome }, f)),
-    marcar: async (caminho, nomes) => { marcados.push(...nomes); },
-    download: async (caminho, dest, onBytes) => {
-      const f = files.find((x) => caminho.endsWith("/" + x.nome));
+    gallery: async () => items,
+    downloadItem: async (item, dest, onBytes) => {
       fs.mkdirSync(path.dirname(dest), { recursive: true });
       const tmp = dest + ".parcial";
-      const data = Buffer.alloc(f.realBytes ?? f.bytes, 7);
+      const data = Buffer.alloc(item.realBytes ?? item.bytes, 7);
       fs.writeFileSync(tmp, data); onBytes(data.length);
       return { tmp, bytes: data.length };
     },
   };
 }
 
-test("copia o que falta, confere o tamanho e marca no celular", async () => {
+const DIA = new Date(2026, 11, 7, 15, 30).getTime();
+const pasta = (root) => path.join(root, "2026", "2026-12-07 Broadcaster");
+
+test("copia a galeria para Mídia/AAAA/AAAA-MM-DD Broadcaster e não copia de novo", async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "midia-"));
-  const files = [
-    { nome: "2026-12-07 Oficina 001.mp4", bytes: 1000, sincronizado: false },
-    { nome: "Termos/Termo de imagem Ana 2026-12-07.pdf", bytes: 300, sincronizado: false },
-    { nome: "pasta.json", bytes: 50, sincronizado: false },
-    { nome: "velho.mp4", bytes: 10, sincronizado: true },
+  const items = [
+    { id: 1, kind: "video", name: "Broadcaster 2026-12-07 15.30.00.mp4", bytes: 1000, dateMs: DIA },
+    { id: 2, kind: "foto", name: "Broadcaster 2026-12-07 15.40.00.jpg", bytes: 300, dateMs: DIA },
   ];
-  const ph = fakePhone(files);
-  const r = await onedrive.sync(ph, root);
-  assert.equal(r.copiados, 3);
-  assert.equal(fs.statSync(path.join(root, "2026", "2026-12-07 Oficina", "2026-12-07 Oficina 001.mp4")).size, 1000);
-  assert.ok(fs.existsSync(path.join(root, "2026", "2026-12-07 Oficina", "Termos", "Termo de imagem Ana 2026-12-07.pdf")));
-  assert.ok(!fs.existsSync(path.join(root, "2026", "2026-12-07 Oficina", "velho.mp4")), "já sincronizado não volta");
-  assert.deepEqual(ph.marcados.sort(), files.slice(0, 3).map((f) => f.nome).sort());
-  // de novo: nada a copiar
-  files.forEach((f) => (f.sincronizado = true));
-  const r2 = await onedrive.sync(fakePhone(files), root);
+  const done = new Set();
+  const r = await onedrive.sync(fakePhone(items), root, { done });
+  assert.equal(r.copiados, 2);
+  assert.equal(fs.statSync(path.join(pasta(root), items[0].name)).size, 1000);
+  assert.equal(done.size, 2);
+  // apagado no PC de propósito: não volta
+  fs.rmSync(path.join(pasta(root), items[0].name));
+  const r2 = await onedrive.sync(fakePhone(items), root, { done });
   assert.equal(r2.copiados, 0);
+  assert.ok(!fs.existsSync(path.join(pasta(root), items[0].name)));
 });
 
-test("download incompleto não vira arquivo nem marca", async () => {
+test("download incompleto não vira arquivo nem conta como copiado", async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "midia-"));
-  const ph = fakePhone([{ nome: "a.mp4", bytes: 1000, realBytes: 400, sincronizado: false }]);
-  await assert.rejects(onedrive.sync(ph, root), /chegaram 400 de 1000/);
-  assert.equal(ph.marcados.length, 0);
-  assert.ok(!fs.existsSync(path.join(root, "2026", "2026-12-07 Oficina", "a.mp4")));
-  assert.ok(!fs.existsSync(path.join(root, "2026", "2026-12-07 Oficina", "a.mp4.parcial")));
+  const done = new Set();
+  const items = [{ id: 3, kind: "video", name: "a.mp4", bytes: 1000, realBytes: 400, dateMs: DIA }];
+  await assert.rejects(onedrive.sync(fakePhone(items), root, { done }), /chegaram 400 de 1000/);
+  assert.equal(done.size, 0);
+  assert.ok(!fs.existsSync(path.join(pasta(root), "a.mp4")));
+  assert.ok(!fs.existsSync(path.join(pasta(root), "a.mp4.parcial")));
 });
 
 test("arquivo diferente no PC com o mesmo nome é preservado", async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "midia-"));
-  const d = path.join(root, "2026", "2026-12-07 Oficina");
-  fs.mkdirSync(d, { recursive: true });
-  fs.writeFileSync(path.join(d, "a.mp4"), "do pc");
-  await onedrive.sync(fakePhone([{ nome: "a.mp4", bytes: 20, sincronizado: false }]), root);
-  assert.equal(fs.readFileSync(path.join(d, "a.mp4"), "utf8"), "do pc");
-  assert.equal(fs.statSync(path.join(d, "a (celular).mp4")).size, 20);
+  fs.mkdirSync(pasta(root), { recursive: true });
+  fs.writeFileSync(path.join(pasta(root), "a.mp4"), "do pc");
+  await onedrive.sync(fakePhone([{ id: 4, kind: "video", name: "a.mp4", bytes: 20, dateMs: DIA }]), root);
+  assert.equal(fs.readFileSync(path.join(pasta(root), "a.mp4"), "utf8"), "do pc");
+  assert.equal(fs.statSync(path.join(pasta(root), "a (celular).mp4")).size, 20);
+});
+
+test("o mesmo arquivo já no PC só é dado como copiado", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "midia-"));
+  fs.mkdirSync(pasta(root), { recursive: true });
+  fs.writeFileSync(path.join(pasta(root), "b.mp4"), Buffer.alloc(50, 7));
+  const done = new Set();
+  const r = await onedrive.sync(fakePhone([{ id: 5, kind: "video", name: "b.mp4", bytes: 50, dateMs: DIA }]), root, { done });
+  assert.equal(r.copiados, 0);
+  assert.ok(done.has("video:5:50"));
 });

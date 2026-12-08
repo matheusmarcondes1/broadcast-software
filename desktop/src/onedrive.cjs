@@ -1,6 +1,6 @@
-// Leva as gravações e os termos do celular para a pasta Mídia do OneDrive,
-// no mesmo caminho do NRO Docs (Mídia/AAAA/AAAA-MM-DD Nome/...). Nunca apaga
-// nada no celular e nunca sobrescreve um arquivo diferente no computador.
+// Leva as gravações e as fotos do celular (a galeria) para a pasta Mídia do
+// OneDrive (Mídia/AAAA/AAAA-MM-DD Broadcaster/...). Nunca apaga nada no
+// celular e nunca sobrescreve um arquivo diferente no computador.
 "use strict";
 const fs = require("node:fs");
 const path = require("node:path");
@@ -45,51 +45,51 @@ function freeName(dest) {
   throw new Error("Nomes demais para " + dest);
 }
 
-/**
- * Copia o que falta. [phone] é um Phone; [log] recebe mensagens; [progress]
- * recebe {feitos, total, bytes, arquivo}. Verifica o tamanho de cada arquivo
- * antes de marcar no celular como copiado.
- */
-async function sync(phone, mediaRoot, { log = () => {}, progress = () => {}, shouldStop = () => false } = {}) {
-  if (!mediaRoot || !fs.existsSync(mediaRoot)) throw new Error("Escolha a pasta Mídia do OneDrive");
-  const pastas = await phone.pastas();
-  const plano = [];
-  for (const p of pastas) {
-    const files = await phone.arquivos(p.caminho);
-    for (const f of files) {
-      const dest = destFor(mediaRoot, f.caminho);
-      const exists = fs.existsSync(dest);
-      const size = exists ? fs.statSync(dest).size : -1;
-      if (f.nome === "pasta.json") { if (size !== f.bytes || !f.sincronizado) plano.push({ p, f, dest, overwrite: true }); continue; }
-      if (exists && size === f.bytes) { if (!f.sincronizado) plano.push({ p, f, dest, markOnly: true }); continue; }
-      // já copiado uma vez: se sumiu do PC, foi alguém que moveu ou apagou de propósito
-      if (f.sincronizado) continue;
-      plano.push({ p, f, dest: exists ? freeName(dest) : dest });
-    }
-  }
-  const total = plano.filter((x) => !x.markOnly).reduce((s, x) => s + x.f.bytes, 0);
-  let bytes = 0, feitos = 0, copiados = 0;
-  const marcar = new Map();
-  for (const item of plano) {
-    if (shouldStop()) { log("Parado a pedido"); break; }
-    const { p, f, dest } = item;
-    if (!item.markOnly) {
-      progress({ feitos, total: plano.length, bytes, totalBytes: total, arquivo: f.nome });
-      const { tmp, bytes: n } = await phone.download(f.caminho, dest, (k) => { bytes += k; progress({ feitos, total: plano.length, bytes, totalBytes: total, arquivo: f.nome }); });
-      const got = fs.statSync(tmp).size;
-      if (got !== f.bytes || n !== f.bytes) { fs.rmSync(tmp, { force: true }); throw new Error(`${f.nome}: chegaram ${got} de ${f.bytes} bytes; tente de novo`); }
-      if (item.overwrite && fs.existsSync(dest)) fs.rmSync(dest);
-      fs.renameSync(tmp, dest);
-      copiados++;
-      log(`Copiado: ${path.relative(mediaRoot, dest)}`);
-    }
-    if (!marcar.has(p.caminho)) marcar.set(p.caminho, []);
-    marcar.get(p.caminho).push(f.nome);
-    feitos++;
-  }
-  for (const [caminho, nomes] of marcar) await phone.marcar(caminho, nomes, "onedrive");
-  progress({ feitos, total: plano.length, bytes, totalBytes: total, arquivo: null });
-  return { copiados, marcados: feitos, pendentes: plano.length - feitos };
+/** A pasta de um item da galeria: "AAAA/AAAA-MM-DD Broadcaster", pela data da gravação. */
+function folderFor(item) {
+  const d = new Date(item.dateMs || Date.now());
+  const p = (n) => String(n).padStart(2, "0");
+  const y = d.getFullYear();
+  return `${y}/${y}-${p(d.getMonth() + 1)}-${p(d.getDate())} Broadcaster`;
 }
 
-module.exports = { sync, oneDriveRoots, guessMediaRoot, destFor, freeName };
+/** A chave de um item já copiado (o mesmo arquivo do celular nunca volta). */
+const keyOf = (item) => `${item.kind}:${item.id}:${item.bytes}`;
+
+/**
+ * Copia o que falta das gravações e fotos do celular (a galeria) para a pasta
+ * Mídia. [done] guarda o que já foi copiado neste computador (um Set): se a
+ * pessoa mover ou apagar o arquivo no PC, ele não volta. Confere o tamanho
+ * de cada arquivo antes de dar como copiado. [progress] recebe
+ * {feitos, total, bytes, totalBytes, arquivo}.
+ */
+async function sync(phone, mediaRoot, { done = new Set(), log = () => {}, progress = () => {}, shouldStop = () => false, onDone = () => {} } = {}) {
+  if (!mediaRoot || !fs.existsSync(mediaRoot)) throw new Error("Escolha a pasta Mídia do OneDrive");
+  const items = await phone.gallery();
+  const plano = [];
+  for (const item of items) {
+    const key = keyOf(item);
+    if (done.has(key)) continue;
+    const dest = destFor(mediaRoot, `${folderFor(item)}/${item.name}`);
+    const exists = fs.existsSync(dest);
+    if (exists && fs.statSync(dest).size === item.bytes) { done.add(key); onDone(key); continue; }
+    plano.push({ item, key, dest: exists ? freeName(dest) : dest });
+  }
+  const total = plano.reduce((s, x) => s + x.item.bytes, 0);
+  let bytes = 0, feitos = 0, copiados = 0;
+  for (const { item, key, dest } of plano) {
+    if (shouldStop()) { log("Parado a pedido"); break; }
+    progress({ feitos, total: plano.length, bytes, totalBytes: total, arquivo: item.name });
+    const { tmp, bytes: n } = await phone.downloadItem(item, dest, (k) => { bytes += k; progress({ feitos, total: plano.length, bytes, totalBytes: total, arquivo: item.name }); });
+    const got = fs.statSync(tmp).size;
+    if (got !== item.bytes || n !== item.bytes) { fs.rmSync(tmp, { force: true }); throw new Error(`${item.name}: chegaram ${got} de ${item.bytes} bytes; tente de novo`); }
+    fs.renameSync(tmp, dest);
+    done.add(key); onDone(key);
+    copiados++; feitos++;
+    log(`Copiado: ${path.relative(mediaRoot, dest)}`);
+  }
+  progress({ feitos, total: plano.length, bytes, totalBytes: total, arquivo: null });
+  return { copiados, pendentes: plano.length - feitos };
+}
+
+module.exports = { sync, oneDriveRoots, guessMediaRoot, destFor, freeName, folderFor, keyOf };

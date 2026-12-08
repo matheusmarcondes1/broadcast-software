@@ -1,0 +1,302 @@
+/* Hallmark · shape: app screen · genre: atmospheric · theme: custom (NeuroDynamics, brand-locked)
+ * paper: oklch(0 0 0) · accent: oklch(0.86 0.2 117) · display: Archivo · body: Instrument Sans
+ * nav: status bar over the program monitor, widget pager below, dock at the thumb · signature: the program monitor, live, pinned under the status bar · states: loading/empty/error/full per region
+ * axes: void/grotesk/synapse · posture: operator console · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R3 V4 · weakest: R, the brand families tint one icon tile per widget, flat, never a gradient */
+/* waive 7b: pure black is the brief ("fundo preto"), and on the OLED phones it is the cheapest pixel; the panels and the glass carry the Cortex tint */
+
+@import "tailwindcss";
+
+/* o celular de controle deitado: a imagem à esquerda, os widgets à direita */
+@custom-variant deitado (@media (orientation: landscape) and (max-height: 540px));
+
+/* ---------------- tokens (NeuroDynamics, design-system/tokens.css) ---------------- */
+:root {
+  color-scheme: dark;
+  /* Cortex: a única família com brilho, vidro e gradiente */
+  --nd-cortex: #00352f;
+  --nd-axon: #00594f;
+  --nd-cortex-medium: #a9ccc4;
+  --nd-cortex-light: #e3efec;
+  --nd-synapse: #cedc00;
+  /* neutros */
+  --nd-black: #000000;
+  --nd-void: #050807;
+  --nd-painel: #0b1210;
+  --nd-painel-2: #111a17;
+  --nd-blackout: #1d1d1f;
+  --nd-grafite: #616c68;
+  --nd-nevoa: #9aa5a1;
+  --nd-ink: #e8edeb;
+  /* famílias secundárias: chapadas, uma por superfície */
+  --nd-retina: #3456e3;
+  --nd-retina-dark: #142a75;
+  --nd-retina-medium: #a9b9f6;
+  --nd-ion: #5bbfb0;
+  --nd-ion-dark: #0b4f48;
+  --nd-ion-medium: #93e8db;
+  --nd-iris: #d676eb;
+  --nd-iris-dark: #4e0f5e;
+  --nd-iris-medium: #ebbaf5;
+  --nd-ritmo: #ff9b5e;
+  --nd-ritmo-dark: #6b2e08;
+  --nd-ritmo-medium: #ffcba6;
+  --nd-nexo: #5a4ed4;
+  --nd-nexo-dark: #251c66;
+  --nd-nexo-medium: #bab4f0;
+  --nd-impulso: #ff4f61;
+  --nd-impulso-dark: #6e0a1a;
+  --nd-impulso-medium: #ffaeb5;
+  /* funcionais: o primary é linha e indicador, o medium é texto */
+  --nd-ok: #00f59b;
+  --nd-ok-tx: #7dffc8;
+  --nd-ok-dark: #00422a;
+  --nd-warn: #ffaa00;
+  --nd-warn-tx: #ffd470;
+  --nd-warn-dark: #4d3300;
+  --nd-bad: #ff2d20;
+  --nd-bad-tx: #ff948c;
+  --nd-bad-dark: #5c0a05;
+  --nd-info: #00c8ff;
+  --nd-info-tx: #7fe0ff;
+  --nd-idle: #7c8499;
+  /* linhas e véus */
+  --nd-line: rgb(232 237 235 / 0.08);
+  --nd-line-2: rgb(232 237 235 / 0.16);
+  --nd-veil: rgb(255 255 255 / 0.055);
+  --nd-veil-2: rgb(255 255 255 / 0.1);
+  --nd-glass: rgb(5 12 11 / 0.66);
+  --nd-glass-edge: rgb(169 204 196 / 0.16);
+  --nd-glass-top: rgb(0 53 47 / 0.32);
+  --nd-glass-bottom: rgb(5 8 7 / 0.72);
+  --nd-joy-1: rgb(0 89 79 / 0.28);
+  --nd-joy-2: rgb(0 53 47 / 0.12);
+  --nd-tarja-veu: rgb(5 8 7 / 0.78);
+  --nd-tarja-veu-claro: rgb(232 237 235 / 0.82);
+  --nd-tarja-sombra: rgb(0 0 0 / 0.35);
+  --nd-glow: rgb(0 89 79 / 0.55);
+  --nd-scrim: rgb(0 0 0 / 0.6);
+  --nd-shadow: rgb(0 0 0 / 0.55);
+  --nd-syn-soft: rgb(206 220 0 / 0.14);
+  --nd-rec-soft: rgb(255 79 97 / 0.16);
+
+  /* tipo: escala 1,2 sobre 16px (inputs a 16px: o iPhone não dá zoom) */
+  --nd-font-display: "Archivo Variable", "Archivo", -apple-system, "Segoe UI", Arial, sans-serif;
+  --nd-font-body: "Instrument Sans Variable", "Instrument Sans", -apple-system, "Segoe UI", Arial, sans-serif;
+  --nd-text-xs: 0.75rem;
+  --nd-text-sm: 0.875rem;
+  --nd-text-md: 1rem;
+  --nd-text-lg: 1.2rem;
+  --nd-text-xl: 1.44rem;
+  --nd-text-2xl: 1.728rem;
+  --nd-text-3xl: 2.074rem;
+
+  /* forma: sem pílula (raios da marca) */
+  --nd-r-chip: 6px;
+  --nd-r-sm: 11px;
+  --nd-r-md: 14px;
+  --nd-r: 18px;
+  --nd-r-lg: 20px;
+  --nd-r-xl: 24px;
+
+  /* movimento: só estado */
+  --nd-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --nd-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --dur-micro: 120ms;
+  --dur-short: 220ms;
+  --dur-med: 360ms;
+
+  --blur: blur(18px) saturate(1.4);
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+}
+
+/* ---------------- os tokens para o Tailwind ---------------- */
+@theme inline {
+  --color-*: initial;
+  --color-black: var(--nd-black);
+  --color-void: var(--nd-void);
+  --color-painel: var(--nd-painel);
+  --color-painel-2: var(--nd-painel-2);
+  --color-blackout: var(--nd-blackout);
+  --color-grafite: var(--nd-grafite);
+  --color-nevoa: var(--nd-nevoa);
+  --color-ink: var(--nd-ink);
+  --color-cortex: var(--nd-cortex);
+  --color-axon: var(--nd-axon);
+  --color-cortex-medium: var(--nd-cortex-medium);
+  --color-synapse: var(--nd-synapse);
+  --color-retina: var(--nd-retina);
+  --color-retina-dark: var(--nd-retina-dark);
+  --color-retina-medium: var(--nd-retina-medium);
+  --color-ion: var(--nd-ion);
+  --color-ion-dark: var(--nd-ion-dark);
+  --color-ion-medium: var(--nd-ion-medium);
+  --color-iris: var(--nd-iris);
+  --color-iris-dark: var(--nd-iris-dark);
+  --color-iris-medium: var(--nd-iris-medium);
+  --color-ritmo: var(--nd-ritmo);
+  --color-ritmo-dark: var(--nd-ritmo-dark);
+  --color-ritmo-medium: var(--nd-ritmo-medium);
+  --color-nexo: var(--nd-nexo);
+  --color-nexo-dark: var(--nd-nexo-dark);
+  --color-nexo-medium: var(--nd-nexo-medium);
+  --color-rec: var(--nd-impulso);
+  --color-rec-dark: var(--nd-impulso-dark);
+  --color-rec-medium: var(--nd-impulso-medium);
+  --color-rec-soft: var(--nd-rec-soft);
+  --color-ok: var(--nd-ok);
+  --color-ok-tx: var(--nd-ok-tx);
+  --color-ok-dark: var(--nd-ok-dark);
+  --color-warn: var(--nd-warn);
+  --color-warn-tx: var(--nd-warn-tx);
+  --color-warn-dark: var(--nd-warn-dark);
+  --color-bad: var(--nd-bad);
+  --color-bad-tx: var(--nd-bad-tx);
+  --color-bad-dark: var(--nd-bad-dark);
+  --color-info: var(--nd-info);
+  --color-info-tx: var(--nd-info-tx);
+  --color-idle: var(--nd-idle);
+  --color-line: var(--nd-line);
+  --color-line-2: var(--nd-line-2);
+  --color-veil: var(--nd-veil);
+  --color-veil-2: var(--nd-veil-2);
+  --color-scrim: var(--nd-scrim);
+  --color-syn-soft: var(--nd-syn-soft);
+  --color-transparent: transparent;
+  --color-current: currentColor;
+
+  --font-display: var(--nd-font-display);
+  --font-body: var(--nd-font-body);
+  --font-sans: var(--nd-font-body);
+
+  --text-xs: var(--nd-text-xs);
+  --text-sm: var(--nd-text-sm);
+  --text-base: var(--nd-text-md);
+  --text-lg: var(--nd-text-lg);
+  --text-xl: var(--nd-text-xl);
+  --text-2xl: var(--nd-text-2xl);
+  --text-3xl: var(--nd-text-3xl);
+
+  --radius-chip: var(--nd-r-chip);
+  --radius-sm: var(--nd-r-sm);
+  --radius-md: var(--nd-r-md);
+  --radius: var(--nd-r);
+  --radius-lg: var(--nd-r-lg);
+  --radius-xl: var(--nd-r-xl);
+
+  --ease-out: var(--nd-ease-out);
+  --ease-brand: var(--nd-ease);
+}
+
+/* ---------------- base ---------------- */
+@layer base {
+  *, *::before, *::after { box-sizing: border-box; border-color: var(--nd-line); }
+  html, body { overflow-x: clip; }
+  html { background: var(--nd-black); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background: var(--nd-black);
+    color: var(--nd-ink);
+    font-family: var(--nd-font-body);
+    font-size: var(--nd-text-md);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+    caret-color: var(--nd-synapse);
+    font-variant-numeric: tabular-nums;
+  }
+  ::selection { background: var(--nd-syn-soft); color: var(--nd-ink); }
+  :focus-visible { outline: 2px solid var(--nd-synapse); outline-offset: 2px; transition: none; }
+  h1, h2, h3, h4 { margin: 0; font-family: var(--nd-font-display); font-weight: 650; letter-spacing: -0.015em; line-height: 1.15; overflow-wrap: break-word; min-width: 0; text-wrap: balance; }
+  p { margin: 0; text-wrap: pretty; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; background: none; border: 0; padding: 0; touch-action: manipulation; }
+  button:disabled { cursor: default; }
+  input, textarea, select { font-size: max(16px, 1em); }
+  img, canvas, video, svg { display: block; max-width: 100%; }
+  [hidden] { display: none !important; }
+  .sem-js { padding: 32px; color: var(--nd-ink); font-family: var(--nd-font-body); }
+}
+
+/* o controle é um app: nada de zoom, rolagem do corpo ou seleção acidental */
+.app-controle { overscroll-behavior: none; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.app-controle input, .app-controle textarea { user-select: text; -webkit-user-select: text; }
+
+/* ---------------- superfícies ---------------- */
+@layer components {
+  /* vidro: só em Cortex, e só no que flutua sobre a imagem (barra, folhas, doca) */
+  .vidro {
+    background: linear-gradient(180deg, var(--nd-glass-top), var(--nd-glass-bottom) 70%), var(--nd-glass);
+    -webkit-backdrop-filter: var(--blur);
+    backdrop-filter: var(--blur);
+    box-shadow: inset 0 1px 0 var(--nd-glass-edge), 0 12px 32px var(--nd-shadow);
+  }
+  /* painel: chapado sobre o preto, com a borda acesa por cima */
+  .painel {
+    background: linear-gradient(180deg, var(--nd-veil), transparent 60%), var(--nd-painel);
+    box-shadow: inset 0 1px 0 var(--nd-veil-2), inset 0 0 0 1px var(--nd-line);
+    border-radius: var(--nd-r);
+  }
+  .rotulo { font-size: var(--nd-text-sm); color: var(--nd-nevoa); }
+  .valor { font-family: var(--nd-font-display); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .rolar { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; scrollbar-width: thin; scrollbar-color: var(--nd-line-2) transparent; }
+  .sem-barra { scrollbar-width: none; }
+  .sem-barra::-webkit-scrollbar { display: none; }
+}
+
+/* ---------------- movimento (estado, nunca enfeite) ---------------- */
+@keyframes nd-pulso { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+@keyframes nd-entra { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@keyframes nd-sobe { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes nd-desce { from { transform: none; } to { transform: translateY(100%); } }
+@keyframes nd-aparece { from { opacity: 0; } to { opacity: 1; } }
+@keyframes nd-some { from { opacity: 1; } to { opacity: 0; } }
+@keyframes nd-pop { from { opacity: 0; transform: scale(0.96) translateY(-4px); } to { opacity: 1; transform: none; } }
+@keyframes nd-gira { to { transform: rotate(360deg); } }
+@keyframes nd-brilho { 0% { transform: translateX(-100%); } 100% { transform: translateX(100%); } }
+
+.pulsa { animation: nd-pulso 1.6s var(--nd-ease) infinite; }
+.gira { animation: nd-gira 0.9s linear infinite; }
+.esqueleto { position: relative; overflow: hidden; background: var(--nd-veil); }
+.esqueleto::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, var(--nd-veil), transparent); animation: nd-brilho 1.4s var(--nd-ease) infinite; }
+
+[data-state="open"].folha-fundo { animation: nd-aparece var(--dur-short) var(--nd-ease-out); }
+[data-state="closed"].folha-fundo { animation: nd-some var(--dur-short) ease-in; }
+[data-state="open"].folha { animation: nd-sobe var(--dur-med) var(--nd-ease-out); }
+[data-state="closed"].folha { animation: nd-desce var(--dur-short) ease-in; }
+[data-state="open"].menu { animation: nd-pop var(--dur-short) var(--nd-ease-out); }
+[data-state="open"].dialogo { animation: nd-pop var(--dur-short) var(--nd-ease-out); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+  .pulsa { animation: none; opacity: 1; }
+}
+
+/* ---------------- a tarja aprovada (kit de transmissão da marca) ----------------
+ * a régua Synapse e duas linhas, sem caixa; o véu escuro por trás. Mesmas
+ * medidas do render do celular, em unidades do quadro (--q = 1% do menor lado). */
+.tarja-quadro { position: relative; overflow: hidden; container-type: size; background: var(--nd-black); }
+.tarja-quadro { --q: 1cqmin; }
+.tarja { position: absolute; left: calc(var(--q) * 6); right: calc(var(--q) * 6); bottom: calc(var(--q) * 7); display: flex; pointer-events: none; }
+.tarja[data-pos="dir"] { justify-content: flex-end; }
+.tarja-veu { position: absolute; width: calc(var(--q) * 110); height: calc(var(--q) * 60); left: calc(var(--q) * -14); bottom: calc(var(--q) * -16); background: radial-gradient(closest-side, var(--nd-tarja-veu), transparent); }
+.tarja[data-pos="dir"] .tarja-veu { left: auto; right: calc(var(--q) * -14); }
+.tarja[data-estilo="claro"] .tarja-veu { background: radial-gradient(closest-side, var(--nd-tarja-veu-claro), transparent); }
+.tarja-painel { position: relative; display: flex; flex-direction: column; gap: calc(var(--q) * 1); padding: calc(var(--q) * 0.8) 0 calc(var(--q) * 0.8) calc(var(--q) * 3.6); max-width: min(78%, calc(var(--q) * 120)); }
+.tarja-regua { position: absolute; left: 0; top: 0; bottom: 0; width: calc(var(--q) * 0.5); background: var(--nd-synapse); transform-origin: top; }
+.tarja-linha { overflow: hidden; padding-bottom: calc(var(--q) * 0.3); }
+.tarja-linha > span { display: block; }
+.tarja-nome { font-family: var(--nd-font-display); font-weight: 700; font-size: calc(var(--q) * 6.4); letter-spacing: -0.03em; line-height: 1.02; color: var(--nd-ink); text-shadow: 0 calc(var(--q) * 0.2) calc(var(--q) * 2.4) var(--nd-tarja-sombra); }
+.tarja-titulo { font-family: var(--nd-font-display); font-weight: 400; font-size: calc(var(--q) * 2.9); line-height: 1.2; color: var(--nd-ink); }
+.tarja[data-estilo="claro"] .tarja-nome, .tarja[data-estilo="claro"] .tarja-titulo { color: var(--nd-blackout); text-shadow: none; }
+.tarja[data-vivo] .tarja-veu { animation: nd-aparece 0.9s ease both; }
+.tarja[data-vivo] .tarja-regua { animation: tarja-regua 0.9s 0.1s var(--nd-ease-out) both; }
+.tarja[data-vivo] .tarja-linha > span { animation: tarja-linha 0.8s var(--nd-ease-out) both; }
+.tarja[data-vivo] .tarja-linha + .tarja-linha > span { animation-delay: 0.42s; }
+.tarja[data-vivo] .tarja-linha:first-of-type > span { animation-delay: 0.3s; }
+@keyframes tarja-regua { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@keyframes tarja-linha { from { transform: translateY(110%); opacity: 0; } to { transform: none; opacity: 1; } }
