@@ -82,7 +82,7 @@ export function MicCard({ m, coverMuted, full }: { m: MicState; coverMuted?: boo
         />
         <span className="valor w-16 shrink-0 text-right text-sm">{db(gain)}</span>
       </div>
-      {full ? (
+      {full && !off ? (
         <div className="grid grid-cols-2 gap-x-4 border-t border-line pt-2">
           <label className="flex min-h-11 items-center justify-between gap-3 text-sm">
             <span>Corta graves<span className="block text-xs text-nevoa">vento, ar, mesa</span></span>

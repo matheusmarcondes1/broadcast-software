@@ -9,7 +9,7 @@ import { Segmented } from "@/ui/segmented";
 import { Slider } from "@/ui/slider";
 import { Switch } from "@/ui/switch";
 import { cn, toque } from "@/lib/utils";
-import { CenasGrid, Movimentos } from "@/shared/Cenas";
+import { CenasGrid, Movimentos, SeguirBarra } from "@/shared/Cenas";
 import { Fundos } from "@/shared/Fundos";
 import { Joystick } from "@/shared/Joystick";
 import { Meter } from "@/shared/Meter";
@@ -23,6 +23,7 @@ export function WCenas() {
   return (
     <div className="flex flex-col gap-4">
       <TelaMenu />
+      <SeguirBarra />
       <CenasGrid />
       <Movimentos />
     </div>

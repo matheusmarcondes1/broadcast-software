@@ -56,7 +56,7 @@ export function Audio() {
   const { state, stats } = useLink();
   const [ouvindo, setOuvindo] = useState(escuta.on);
   const a = state?.audio;
-  if (!a) return <Painel title="Áudio" icon={<AudioLines />} tile={TILE.audio}><div className="esqueleto h-64 rounded-md" /></Painel>;
+  if (!a) return <Painel title="Áudio" icon={<AudioLines />} tile={TILE.audio} className="h-full"><div className="esqueleto h-64 rounded-md" /></Painel>;
   const list = dicas(a, stats);
   const lark = a.lark ? perfil(a) : null;
 
@@ -65,6 +65,7 @@ export function Audio() {
       title="Áudio"
       icon={<AudioLines />}
       tile={TILE.audio}
+      className="h-full min-h-0"
       actions={
         <>
           <Button variant={ouvindo ? "selecao" : "contorno"} size="sm" onClick={() => { if (escuta.on) escuta.stop(); else escuta.start(); setOuvindo(escuta.on); }}>{ouvindo ? <Ear /> : <EarOff />}{ouvindo ? "Ouvindo" : "Ouvir"}</Button>
@@ -72,6 +73,8 @@ export function Audio() {
         </>
       }
     >
+      <div className="grid min-h-0 flex-1 grid-cols-2 gap-4">
+      <div className="flex min-h-0 flex-col gap-3">
       <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5">
         <span className="text-xs text-nevoa">E</span><Meter out={0} muted={a.masterMuted || a.coverMuted} />
         <span className="text-xs text-nevoa">D</span><Meter out={1} muted={a.masterMuted || a.coverMuted} />
@@ -80,7 +83,7 @@ export function Audio() {
       {a.error ? <p className="rounded-md bg-bad-dark p-3 text-sm text-bad-tx">{a.error}</p> : null}
       {a.larkNeedsPermission ? <p className="rounded-md bg-warn-dark p-3 text-sm text-warn-tx">O receptor do Lark está no celular, mas falta tocar em Permitir na tela dele.</p> : null}
 
-      <div className="flex flex-col gap-2" aria-live="polite">
+      <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-1" aria-live="polite">
         {list.length ? list.map((d) => (
           <div key={d.id} className={cn("flex items-start gap-3 rounded-md p-3 text-sm", d.tom === "aviso" ? "bg-warn-dark text-warn-tx" : "bg-veil text-ink shadow-[inset_0_0_0_1px_var(--nd-line)]")}>
             {d.tom === "aviso" ? <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden /> : <Lightbulb className="mt-0.5 size-4 shrink-0 text-ion" aria-hidden />}
@@ -92,14 +95,10 @@ export function Audio() {
         )}
       </div>
 
-      <div className="flex flex-col gap-2">
-        {a.mics.map((m) => <MicCard key={m.id} m={m} coverMuted={a.coverMuted} full />)}
-      </div>
-
       {lark ? (
         <div className="flex flex-col gap-2 border-t border-line pt-3">
           <h3 className="text-sm font-semibold">Receptor do Lark</h3>
-          <div className="grid grid-cols-[110px_minmax(0,1fr)] items-center gap-2 text-sm">
+          <div className="grid grid-cols-1 gap-1.5 text-sm">
             <span className="text-nevoa">Ganho</span>
             <Segmented label="Ganho do Lark" value={String(lark.gain)} onChange={(v) => cmd("lark.profile", { profile: { ...lark, gain: Number(v) } })} options={[1, 2, 3, 4, 5, 6].map((n) => ({ value: String(n), label: String(n) }))} />
             <span className="text-nevoa">Redução de ruído</span>
@@ -107,12 +106,20 @@ export function Audio() {
             <span className="text-nevoa">Equalização</span>
             <Segmented label="Equalização do Lark" value={String(lark.eq)} onChange={(v) => cmd("lark.profile", { profile: { ...lark, eq: Number(v) } })} options={[{ value: "1", label: "Equilibrada" }, { value: "2", label: "Grave" }, { value: "3", label: "Brilhante" }]} />
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button variant="fantasma" size="sm" onClick={() => cmd("lark.identify", { on: true })}>Piscar os transmissores</Button>
             <Button variant="fantasma" size="sm" onClick={() => cmd("lark.refresh")}>Ler o receptor de novo</Button>
           </div>
         </div>
       ) : null}
+      </div>
+      <div className="flex min-h-0 flex-col gap-3 overflow-y-auto">
+      <div className="flex flex-col gap-2">
+        {a.mics.map((m) => <MicCard key={m.id} m={m} coverMuted={a.coverMuted} full />)}
+      </div>
+
+      </div>
+      </div>
     </Painel>
   );
 }

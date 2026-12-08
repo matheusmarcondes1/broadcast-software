@@ -73,7 +73,7 @@ export function Pessoas() {
   }, [url]);
 
   return (
-    <Painel title="Quem está conectado" icon={<Users />} tile={TILE.gente} actions={trusted ? <Button variant="fantasma" size="sm" onClick={() => { cmd("pin.new"); setTimeout(() => setN((x) => x + 1), 600); }}><RefreshCw />Trocar o PIN</Button> : null}>
+    <Painel title="Quem está conectado" icon={<Users />} tile={TILE.gente} className="min-h-0 flex-1" actions={trusted ? <Button variant="fantasma" size="sm" onClick={() => { cmd("pin.new"); setTimeout(() => setN((x) => x + 1), 600); }}><RefreshCw />Trocar o PIN</Button> : null}>
       <div className="grid grid-cols-[132px_minmax(0,1fr)] items-center gap-4">
         <div className="grid aspect-square place-items-center overflow-hidden rounded-md bg-ink p-1.5">
           {qr ? <img src={qr} alt={`QR do controle: ${url}`} className="size-full" /> : <Smartphone className="size-8 text-grafite" aria-hidden />}
@@ -84,7 +84,7 @@ export function Pessoas() {
           {addr ? <p className="mt-1 truncate text-nevoa select-all">http://{addr}:8080</p> : null}
         </div>
       </div>
-      <ul className="flex flex-col gap-1.5">
+      <ul className="-mx-1 flex min-h-12 flex-col gap-1.5 overflow-y-auto px-1">
         {people.map((p) => {
           const me = p.id === you;
           return (
@@ -117,12 +117,12 @@ export function Galeria() {
     return () => { vivo = false; };
   }, [photos, last]);
   return (
-    <Painel title="Gravações e fotos" icon={<Film />} tile={TILE.neutro} actions={<span className="text-xs text-nevoa">na galeria do celular</span>}>
+    <Painel title="Gravações e fotos" icon={<Film />} tile={TILE.neutro} className="min-h-0 flex-1" actions={<span className="text-xs text-nevoa">na galeria do celular</span>}>
       {erro ? <p className="text-sm text-bad-tx">Não deu para ler a galeria do celular.</p>
         : !list ? <div className="esqueleto h-24 rounded-md" />
         : !list.length ? <p className="text-sm text-nevoa">Nada gravado ainda. As gravações e as fotos vão para a galeria do celular, na pasta NeuroDynamics Broadcaster.</p>
         : (
-          <ul className="flex flex-col gap-1.5">
+          <ul className="-mx-1 flex min-h-12 flex-col gap-1.5 overflow-y-auto px-1">
             {list.slice(0, 12).map((m) => (
               <li key={`${m.kind}${m.id}`} className="flex items-center gap-3 rounded-sm bg-veil p-1.5 pr-2 shadow-[inset_0_0_0_1px_var(--nd-line)]">
                 <Thumb src={api(`/api/gallery/${m.kind}/${m.id}/thumb.jpg`)} alt="" className="w-20 shrink-0 rounded-[6px]" />

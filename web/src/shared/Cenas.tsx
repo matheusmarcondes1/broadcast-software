@@ -1,4 +1,4 @@
-import { Play, Square } from "lucide-react";
+import { Play, Square, UserRoundSearch } from "lucide-react";
 import { cmd, useEngine } from "@/lib/link";
 import { graus, zoomTx } from "@/lib/format";
 import type { Move, Scene } from "@/lib/types";
@@ -55,12 +55,29 @@ export function CenasGrid({ onEdit, selected, className }: { onEdit?: (s: Scene)
             <span className="min-w-0 flex-1">
               <span className={cn("line-clamp-2 leading-snug font-medium", on && "text-synapse")}>{s.name}</span>
               <span className="block truncate text-xs text-nevoa">
-                {on ? (moving ? "Indo para lá" : "No ar") : `${zoomTx(s.zoom)}${s.useGimbal ? `, ${graus(s.yaw)} ${graus(s.pitch)}` : ", só zoom"}`}
+                {on ? (moving && !s.follow ? "Indo para lá" : s.follow ? "No ar, seguindo" : "No ar") : `${zoomTx(s.zoom)}${s.follow ? ", segue a pessoa" : s.useGimbal ? `, ${graus(s.yaw)} ${graus(s.pitch)}` : ", só zoom"}`}
               </span>
             </span>
           </button>
         );
       })}
+    </div>
+  );
+}
+
+/** Numa cena de seguir: quem está sendo seguido e o botão de trocar a pessoa. */
+export function SeguirBarra() {
+  const f = useEngine((s) => s.follow ?? null, null);
+  if (!f || (!f.active && !f.note)) return null;
+  return (
+    <div className="painel flex min-h-14 items-center gap-3 px-3.5 py-2">
+      <UserRoundSearch className="size-5 shrink-0 text-ion" aria-hidden />
+      <p className="min-w-0 flex-1 text-sm" aria-live="polite">
+        {f.note ?? (f.people.length ? `Seguindo uma pessoa${f.people.length > 1 ? ` de ${f.people.length}` : ""}` : "Seguindo: ninguém à vista")}
+      </p>
+      {f.active && f.people.length > 1 ? (
+        <button type="button" onClick={() => { toque(12); cmd("follow.next"); }} className="inline-flex min-h-11 shrink-0 items-center rounded-sm bg-veil px-3.5 text-sm font-medium outline-none shadow-[inset_0_0_0_1px_var(--nd-line-2)]">Trocar a pessoa</button>
+      ) : null}
     </div>
   );
 }

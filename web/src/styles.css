@@ -210,7 +210,6 @@
     font-variant-numeric: tabular-nums;
   }
   ::selection { background: var(--nd-syn-soft); color: var(--nd-ink); }
-  :focus-visible { outline: 2px solid var(--nd-synapse); outline-offset: 2px; transition: none; }
   h1, h2, h3, h4 { margin: 0; font-family: var(--nd-font-display); font-weight: 650; letter-spacing: -0.015em; line-height: 1.15; overflow-wrap: break-word; min-width: 0; text-wrap: balance; }
   p { margin: 0; text-wrap: pretty; }
   button, input, select, textarea { font: inherit; color: inherit; }
@@ -221,6 +220,9 @@
   [hidden] { display: none !important; }
   .sem-js { padding: 32px; color: var(--nd-ink); font-family: var(--nd-font-body); }
 }
+
+/* fora das camadas de propósito: vence o outline-none dos componentes, e aparece na hora */
+:focus-visible { outline: 2px solid var(--nd-synapse); outline-offset: 2px; transition: none; }
 
 /* o controle é um app: nada de zoom, rolagem do corpo ou seleção acidental */
 .app-controle { overscroll-behavior: none; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }

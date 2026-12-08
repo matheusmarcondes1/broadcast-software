@@ -33,13 +33,16 @@ const state = {
     { id: "ana", name: "Ana, de perto", yaw: -24, pitch: 4, zoom: 2.4, cx: 0.5, cy: 0.45, transitionMs: 1600, useGimbal: true },
     { id: "bruno", name: "Bruno, de perto", yaw: 22, pitch: 3, zoom: 2.4, cx: 0.5, cy: 0.45, transitionMs: 1600, useGimbal: true },
     { id: "quadro", name: "Quadro branco", yaw: 58, pitch: 10, zoom: 1.8, cx: 0.5, cy: 0.5, transitionMs: 2400, useGimbal: true },
+    { id: "seguir", name: "Seguindo quem fala", yaw: 0, pitch: 0, zoom: 1.8, cx: 0.5, cy: 0.5, transitionMs: 1600, useGimbal: true, follow: true },
   ],
   activeScene: "geral",
   moves: [{ id: "varre", name: "Varredura lenta", loop: true, steps: [{ yaw: -30, pitch: 2, zoom: 1.2, ms: 6000, holdMs: 1000 }, { yaw: 30, pitch: 2, zoom: 1.2, ms: 6000, holdMs: 1000 }] }],
   gimbal: { state: "pronto", name: "OM7-3F2A", found: [], battery: 81, yaw: 0, pitch: 0, calibrated: true, moving: false, runningMove: null, error: null },
   gimbalSettings: { device: "OM7-3F2A", autoConnect: true, speed: 0.55, invertPitch: false },
-  covers: { background: "ceu", texts: { texto: { title: "Já voltamos", subtitle: "Estamos ajustando a câmera.", extra: "" }, abertura: { title: "NeuroDynamics ao vivo", subtitle: "Conversa aberta com a equipe", extra: "" } }, lang: "pt", uploaded: [], logoBug: false, fadeMs: 600 },
+  covers: { background: "canelado-synapse", texts: { texto: { title: "Já voltamos", subtitle: "Estamos ajustando a câmera.", extra: "" }, abertura: { title: "NeuroDynamics ao vivo", subtitle: "Conversa aberta com a equipe", extra: "" } }, lang: "pt", uploaded: [], logoBug: false, fadeMs: 600 },
   backgrounds: [
+    ...[["canelado-synapse", "Canelado Synapse"], ["flautas-teal", "Flautas teal"], ["martelado-glacial", "Martelado glacial"], ["tijolos-de-vidro", "Tijolos de vidro"], ["vidro-liquido", "Vidro líquido"], ["canelado-ondulado", "Canelado ondulado"], ["fresnel-prata", "Fresnel prata"], ["ondas-lavanda", "Ondas lavanda"], ["prisma", "Prisma"], ["nevoa-canelada", "Névoa canelada"], ["diagonal-coral", "Diagonal coral"], ["voronoi", "Voronoi"]]
+      .map(([id, name]) => ({ id, name, kind: "papel", style: id, family: "cortex", file: null })),
     { id: "ceu", name: "Céu", kind: "gerado", style: "ceu", family: "cortex", file: null },
     { id: "preto", name: "Preto", kind: "gerado", style: "chapado", family: "sulco", file: null },
   ],
@@ -59,6 +62,7 @@ const state = {
   rtspClients: 0,
   people: [],
   photos: { last: null, count: 0, atMs: 0 },
+  follow: { settings: { enabled: true, smoothness: 0.45, useGimbal: true }, active: false, available: true, target: null, people: [], rate: 0, note: null },
 };
 const settings = { pin: PIN, audio: { lark1: { muted: false, gainDb: 0, highPass: true, gate: false } } };
 
@@ -113,11 +117,14 @@ function coverSvg(q) {
   const bg = q.get("bg") ?? state.covers.background;
   const t = state.covers.texts[kind];
   const [title, sub] = ESPERA[kind] ?? (kind === "fundo" || kind === "preto" ? ["", ""] : [q.get("title") ?? t?.title ?? "", q.get("subtitle") ?? t?.subtitle ?? ""]);
-  const sky = kind !== "preto" && bg !== "preto";
+  const papel = state.backgrounds.find((b) => b.id === bg && b.kind === "papel");
+  const sky = kind !== "preto" && bg !== "preto" && !papel;
+  // o papel de parede da marca por trás, escurecido como no celular (só o fundo: sem véu)
+  const foto = papel && kind !== "preto" ? `<image href="data:image/jpeg;base64,${fs.readFileSync(path.join(assets, "papeis", `${papel.id}-${vert ? "9x16" : "16x9"}.jpg`)).toString("base64")}" width="${W}" height="${H}" preserveAspectRatio="xMidYMid slice"/>${kind === "fundo" ? "" : `<rect width="${W}" height="${H}" fill="#050807" opacity="0.6"/>`}` : "";
   const stars = sky ? Array.from({ length: 26 }, (_, i) => `<circle cx="${(i * 97) % W}" cy="${(i * 53) % H}" r="${(i % 3) * 0.5 + 0.5}" fill="#A9CCC4" opacity="${0.2 + (i % 5) / 10}"/>`).join("") : "";
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
 <defs><radialGradient id="g" cx="0.3" cy="0.2" r="0.9"><stop offset="0" stop-color="#00594F"/><stop offset="0.6" stop-color="#00352F"/><stop offset="1" stop-color="#050807"/></radialGradient></defs>
-<rect width="${W}" height="${H}" fill="${sky ? "url(#g)" : "#050807"}"/>${stars}
+<rect width="${W}" height="${H}" fill="${sky ? "url(#g)" : "#050807"}"/>${foto}${stars}
 ${title ? `<rect x="${W * 0.08}" y="${H * 0.52}" width="${W * 0.06}" height="2" fill="#CEDC00"/><text x="${W * 0.08}" y="${H * 0.66}" fill="#E8EDEB" font-family="Archivo, sans-serif" font-weight="700" font-size="${vert ? 22 : 26}">${title}</text><text x="${W * 0.08}" y="${H * 0.76}" fill="#9AA5A1" font-family="Archivo, sans-serif" font-size="${vert ? 11 : 12}">${sub}</text>` : ""}
 </svg>`;
 }
@@ -213,22 +220,22 @@ function run(m, c) {
     case "person.kick": { const t = [...clients].find((x) => x.person.id === m.id); if (!t) return "Essa pessoa já saiu"; t.ws.close(4003, "removido"); toast(`${t.person.name} foi removido do controle`); return null; }
     case "person.unban": return null;
     case "pin.new": settings.pin = String(100000 + Math.floor(Math.random() * 899999)); toast(`PIN novo: ${settings.pin}`); break;
-    case "scene.go": { const s = S.scenes.find((x) => x.id === m.id); if (!s) return "cena não existe"; S.activeScene = s.id; animateTo(s.yaw, s.pitch, s.zoom, s.transitionMs); break; }
+    case "scene.go": { const s = S.scenes.find((x) => x.id === m.id); if (!s) return "cena não existe"; S.activeScene = s.id; animateTo(s.yaw, s.pitch, s.zoom, s.transitionMs); updateFollow(); break; }
     case "scene.save": { const id = m.id ?? `cena${Date.now()}`; const s = { id, name: m.name ?? "Cena nova", yaw: S.gimbal.yaw, pitch: S.gimbal.pitch, zoom: S.view.zoom, cx: 0.5, cy: 0.5, transitionMs: 2000, useGimbal: true }; const i = S.scenes.findIndex((x) => x.id === id); if (i >= 0) S.scenes[i] = { ...S.scenes[i], yaw: s.yaw, pitch: s.pitch, zoom: s.zoom, name: m.name ?? S.scenes[i].name }; else S.scenes.push(s); S.activeScene = id; break; }
     case "scenes.set": S.scenes = m.scenes; break;
     case "moves.set": S.moves = m.moves; break;
     case "move.run": S.gimbal.runningMove = m.id; runMove(m.id); break;
     case "move.stop": S.gimbal.runningMove = null; clearTimeout(moveTimer); break;
-    case "gimbal.joy": joy = { x: m.x ?? 0, y: m.y ?? 0 }; S.activeScene = null; return null;
+    case "gimbal.joy": joy = { x: m.x ?? 0, y: m.y ?? 0 }; if (joy.x || joy.y) { S.activeScene = null; updateFollow(); } return null;
     case "gimbal.calibrate": S.gimbal.yaw = 0; S.gimbal.pitch = 0; S.gimbal.calibrated = true; toast("Centro do gimbal calibrado"); break;
     case "gimbal.scan": S.gimbal.state = "buscando"; publish(); setTimeout(() => { S.gimbal.found = ["OM7-3F2A"]; S.gimbal.state = "desligado"; publish(); }, 1500); return null;
     case "gimbal.connect": S.gimbal = { ...S.gimbal, state: "pronto", name: m.name, found: [] }; break;
     case "gimbal.disconnect": S.gimbal.state = "desligado"; break;
     case "gimbal.settings": S.gimbalSettings = m.gimbal; break;
-    case "zoom.rate": zoomRate = m.r ?? 0; S.activeScene = null; return null;
+    case "zoom.rate": zoomRate = m.r ?? 0; if (zoomRate) { S.activeScene = null; updateFollow(); } return null;
     case "zoom.set": animateTo(S.gimbal.yaw, S.gimbal.pitch, m.zoom, m.ms ?? 400, false); break;
     case "cover.show": S.cover = { kind: m.kind, title: S.covers.texts[m.kind]?.title ?? "", subtitle: S.covers.texts[m.kind]?.subtitle ?? "", background: S.covers.background, extra: "", lang: S.covers.lang }; S.audio.coverMuted = ["voltamos", "breve", "pausa", "fim", "tecnico", "preto", "fundo"].includes(m.kind); break;
-    case "cover.hide": S.cover = null; S.audio.coverMuted = false; break;
+    case "cover.hide": S.cover = null; S.audio.coverMuted = false; updateFollow(); break;
     case "covers.set": S.covers = { ...m.covers, uploaded: S.covers.uploaded }; break;
     case "background.remove": S.covers.uploaded = S.covers.uploaded.filter((b) => b.id !== m.id); S.backgrounds = S.backgrounds.filter((b) => b.id !== m.id); break;
     case "sting.play": break;
@@ -251,11 +258,37 @@ function run(m, c) {
     case "stream.clearKey": S.live.hasKey = false; break;
     case "record.set": break;
     case "device.name": S.device.name = m.name; break;
+    case "follow.set": S.follow.settings = m.follow; updateFollow(); break;
+    case "follow.next": { const v = [...S.follow.people].sort((a, b) => a.x - b.x); if (v.length) { const i = v.findIndex((p) => p.id === S.follow.target); S.follow.target = v[(i + 1) % v.length].id; } break; }
+    case "follow.target": if (S.follow.people.some((p) => p.id === m.id)) S.follow.target = m.id; break;
     default: return `comando desconhecido: ${m.c}`;
   }
   publish();
   return null;
 }
+
+/* o seguimento: duas pessoas andando devagar na frente da câmera */
+function updateFollow() {
+  const f = state.follow;
+  const sc = state.scenes.find((x) => x.id === state.activeScene && x.follow);
+  f.note = !sc ? null : !f.settings.enabled ? "O seguimento está desligado" : state.cover ? "Parado enquanto há uma tela no ar" : null;
+  f.active = !!sc && !f.note;
+  if (!f.active) { f.people = []; f.target = null; f.rate = 0; }
+}
+setInterval(() => {
+  const f = state.follow;
+  if (!f.active) return;
+  const t = Date.now() / 1000;
+  f.people = [
+    { id: 3, x: +(0.18 + Math.sin(t / 5) * 0.06).toFixed(3), y: 0.22, w: 0.16, h: 0.66 },
+    { id: 7, x: +(0.6 + Math.sin(t / 7 + 1) * 0.08).toFixed(3), y: 0.26, w: 0.14, h: 0.6 },
+  ];
+  if (!f.people.some((p) => p.id === f.target)) f.target = 7;
+  const p = f.people.find((x) => x.id === f.target);
+  state.view.cx = +(p.x + p.w / 2).toFixed(3); state.view.cy = 0.45;
+  f.rate = 4.9;
+  publish();
+}, 250);
 
 function animateTo(yaw, pitch, zoom, ms, gimbal = true) {
   clearInterval(zoomAnim);

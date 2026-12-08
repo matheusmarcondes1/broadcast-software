@@ -5,12 +5,12 @@ import { cn, toque } from "@/lib/utils";
 import { TelaThumb } from "./Thumb";
 
 /** O fundo das telas de texto, da abertura e de "só o fundo". */
-export function Fundos({ onRemove }: { onRemove?: (b: Background) => void }) {
+export function Fundos({ onRemove, className }: { onRemove?: (b: Background) => void; className?: string }) {
   const covers = useEngine((s) => s.covers, null as CoverSettings | null);
   const list = useEngine((s) => s.backgrounds, [] as Background[]);
   if (!covers) return <div className="esqueleto h-20 rounded-md" />;
   return (
-    <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Fundo das telas">
+    <div className={cn("grid grid-cols-3 gap-2", className)} role="radiogroup" aria-label="Fundo das telas">
       {list.map((b) => {
         const on = covers.background === b.id;
         return (

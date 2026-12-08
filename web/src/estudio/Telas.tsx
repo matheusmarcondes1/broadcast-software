@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Clapperboard, ImagePlus, Loader2, MonitorX, Sparkles } from "lucide-react";
+import { Clapperboard, ImagePlus, Loader2, MonitorX, Sparkles, Type } from "lucide-react";
 import { apiFetch, cmd, useEngine } from "@/lib/link";
 import type { CoverSettings, CoverText } from "@/lib/types";
 import { Button } from "@/ui/button";
@@ -20,16 +20,17 @@ export function Telas() {
   const coverMuted = useEngine((s) => s.audio.coverMuted, false);
   const [sting, setSting] = useState(false);
   const [v, setV] = useState(0);
-  if (!covers) return <Painel title="Telas" icon={<Clapperboard />} tile={TILE.telas}><div className="esqueleto h-48 rounded-md" /></Painel>;
+  if (!covers) return <Painel title="Telas" icon={<Clapperboard />} tile={TILE.telas} className="h-full"><div className="esqueleto h-48 rounded-md" /></Painel>;
 
   return (
     <Painel
       title="Telas"
       icon={<Clapperboard />}
       tile={TILE.telas}
+      className="h-full min-h-0"
       actions={cover ? <Button variant="primario" size="sm" onClick={() => cmd("cover.hide", { sting })}><MonitorX />Tirar a tela</Button> : null}
     >
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-5 gap-2">
         {TELAS.map((t) => {
           const on = cover === t.kind;
           return (
@@ -41,10 +42,7 @@ export function Telas() {
               className={cn("group overflow-hidden rounded-sm text-left outline-none shadow-[inset_0_0_0_1px_var(--nd-line-2)] transition-shadow duration-[var(--dur-micro)]", on && "shadow-[0_0_0_2px_var(--nd-synapse)]")}
             >
               <TelaThumb kind={t.kind} w={320} lang={covers.lang} v={`${v}${covers.background}`} />
-              <span className="block px-2 py-1.5">
-                <span className={cn("block truncate text-sm font-medium", on && "text-synapse")}>{t.label}</span>
-                <span className="block truncate text-xs text-nevoa">{on ? "No ar" : t.text}</span>
-              </span>
+              <span className={cn("block truncate px-2 py-1.5 text-sm font-medium", on && "text-synapse")} title={t.text}>{on ? `${t.label}, no ar` : t.label}</span>
             </button>
           );
         })}
@@ -55,16 +53,27 @@ export function Telas() {
         <div className="ml-auto w-56"><Segmented label="Idioma das telas de espera" value={covers.lang} onChange={(lang) => cmd("covers.set", { covers: { ...covers, lang } })} options={[{ value: "pt", label: "Português" }, { value: "en", label: "Inglês" }]} /></div>
       </div>
       {coverMuted ? <p className="text-sm text-nevoa">Os microfones ficam mudos enquanto uma tela de espera está no ar.</p> : null}
-      <div className="grid grid-cols-1 gap-4 border-t border-line pt-3 xl:grid-cols-2">
-        <Textos kind="texto" label="Texto livre" covers={covers} onSaved={() => setV((x) => x + 1)} />
-        <Textos kind="abertura" label="Abertura" covers={covers} onSaved={() => setV((x) => x + 1)} extra />
-      </div>
-      <div className="flex flex-col gap-2 border-t border-line pt-3">
+      <div className="flex min-h-0 flex-1 flex-col gap-2 border-t border-line pt-3">
         <div className="flex items-center justify-between gap-3">
-          <h3 className="text-sm font-semibold">Fundo do texto, da abertura e de só o fundo</h3>
+          <h3 className="text-sm font-semibold">Fundo de todas as telas<span className="font-normal text-nevoa">, por trás dos avisos, do texto e da abertura</span></h3>
           <Enviar onDone={() => setV((x) => x + 1)} />
         </div>
-        <Fundos onRemove={(b) => cmd("background.remove", { id: b.id })} />
+        <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1 pb-1"><Fundos className="grid-cols-4 min-[1500px]:grid-cols-6" onRemove={(b) => cmd("background.remove", { id: b.id })} /></div>
+      </div>
+    </Painel>
+  );
+}
+
+/** Os textos das telas que se escrevem no estúdio (texto livre e abertura). */
+export function TextosTelas() {
+  const covers = useEngine((s) => s.covers, null as CoverSettings | null);
+  const [, setV] = useState(0);
+  if (!covers) return null;
+  return (
+    <Painel title="Textos das telas" icon={<Type />} tile={TILE.telas} className="min-h-0 overflow-y-auto">
+      <div className="flex flex-col gap-5">
+        <Textos kind="texto" label="Texto livre" covers={covers} onSaved={() => setV((x) => x + 1)} />
+        <Textos kind="abertura" label="Abertura" covers={covers} onSaved={() => setV((x) => x + 1)} extra />
       </div>
     </Painel>
   );

@@ -108,13 +108,23 @@ Marque o que funcionou e anote o que não funcionou:
       atualização, recuse.
 - [ ] **Microfones** (com o receptor do Lark no celular): os dois
       transmissores aparecem, o mudo de cada um funciona.
-- [ ] **Telas**: "Voltamos já" cobre o programa; "Tirar" volta à câmera.
+- [ ] **Telas**: "Voltamos já" cobre o programa, com o papel de parede da
+      marca por trás; "Tirar" volta à câmera. No estúdio, em Telas, troque
+      o fundo e veja a tela no ar mudar.
+- [ ] **Seguir a pessoa**: vá para a cena "Seguindo quem fala" e ande na
+      frente da câmera. O recorte (e o gimbal, se estiver conectado) vai
+      junto. Na câmera inteira do estúdio aparecem caixas nas pessoas;
+      clique em outra para trocar. Desligue **Seguir pessoas** e a cena
+      fica parada.
+- [ ] **Tela cheia**: o app do celular não mostra a barra do Android; para
+      sair, é preciso voltar duas vezes (e não sai gravando ou ao vivo).
 - [ ] **Nome na tela**: em Visual, escreva um nome e mostre. A tarja da
       marca aparece no programa.
 - [ ] **Bateria**: tocar na barra de status do controle abre a curva da
       bateria e da temperatura.
-- [ ] **Estúdio no computador**: as mesmas coisas funcionam por lá, e o
-      painel "Quem está conectado" mostra o iPhone.
+- [ ] **Estúdio no computador**: abre maximizado e nada rola; as abas da
+      direita trocam o painel. As mesmas coisas funcionam por lá, e a aba
+      Live mostra o iPhone em "Quem está conectado".
 - [ ] **OBS** (opcional): com o OBS aberto e o WebSocket ligado
       (Ferramentas, Configurações do servidor WebSocket), o painel "Este
       computador" mostra "Conectado e com a cena montada".

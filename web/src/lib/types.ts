@@ -74,6 +74,21 @@ export interface Scene {
   cy: number;
   transitionMs: number;
   useGimbal: boolean;
+  /** no ar, segue a pessoa (gimbal e recorte) com o zoom desta cena */
+  follow?: boolean;
+}
+
+export interface FollowSettings { enabled: boolean; smoothness: number; useGimbal: boolean }
+/** Uma pessoa vista pelo seguimento, no espaço do quadro inteiro (0..1). */
+export interface SeenPerson { id: number; x: number; y: number; w: number; h: number }
+export interface FollowState {
+  settings: FollowSettings;
+  active: boolean;
+  available: boolean;
+  target?: number | null;
+  people: SeenPerson[];
+  rate: number;
+  note?: string | null;
 }
 
 export interface MoveStep { yaw: number; pitch: number; zoom: number; ms: number; holdMs: number }
@@ -96,7 +111,7 @@ export interface GimbalSettings { device?: string | null; autoConnect: boolean; 
 
 export interface CoverText { title: string; subtitle: string; extra: string }
 
-export interface Background { id: string; name: string; kind: "gerado" | "imagem"; style: string; family: string; file?: string | null }
+export interface Background { id: string; name: string; kind: "gerado" | "papel" | "imagem"; style: string; family: string; file?: string | null }
 
 export interface CoverSettings {
   background: string;
@@ -189,6 +204,8 @@ export interface EngineState {
   rtspClients: number;
   people: Person[];
   photos: Photos;
+  /** ausente nas versões do app sem o seguimento */
+  follow?: FollowState;
 }
 
 export interface MicLevel { id: string; rms: number; peak: number; open: boolean }

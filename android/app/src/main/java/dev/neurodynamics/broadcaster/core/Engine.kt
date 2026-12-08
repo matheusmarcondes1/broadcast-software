@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.hardware.SensorManager
 import android.net.ConnectivityManager
@@ -13,6 +14,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.PowerManager
+import android.os.SystemClock
 import android.view.OrientationEventListener
 import android.view.Surface
 import dev.neurodynamics.broadcaster.BuildConfig
@@ -28,6 +30,7 @@ import dev.neurodynamics.broadcaster.output.RtmpOutput
 import dev.neurodynamics.broadcaster.output.RtspOutput
 import dev.neurodynamics.broadcaster.ptz.Framer
 import dev.neurodynamics.broadcaster.ptz.Geometry
+import dev.neurodynamics.broadcaster.ptz.Box
 import dev.neurodynamics.broadcaster.ptz.View
 import dev.neurodynamics.broadcaster.soma.Soma
 import dev.neurodynamics.broadcaster.video.CameraInfo
@@ -38,6 +41,13 @@ import dev.neurodynamics.broadcaster.video.ESPERA
 import dev.neurodynamics.broadcaster.video.Overlays
 import dev.neurodynamics.broadcaster.video.Renderer
 import dev.neurodynamics.broadcaster.video.VideoEncoder
+import dev.neurodynamics.broadcaster.vision.Detection
+import dev.neurodynamics.broadcaster.vision.PersonDetector
+import dev.neurodynamics.broadcaster.vision.Tracker
+import dev.neurodynamics.broadcaster.vision.aimCrop
+import dev.neurodynamics.broadcaster.vision.aimGimbal
+import dev.neurodynamics.broadcaster.vision.nextTarget
+import dev.neurodynamics.broadcaster.vision.pickTarget
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -48,8 +58,10 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
+import kotlin.math.atan
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.tan
 
 /** Quem quer saber das mudanças (o servidor do controle remoto). */
 interface EngineListener {
@@ -183,6 +195,9 @@ class Engine private constructor(private val context: Context) {
             handler.removeCallbacks(ticker)
             orientationListener?.disable()
             stopThermal()
+            renderer.onAnalysis = null
+            handler.removeCallbacks(closeDetector)
+            synchronized(visionLock) { detector?.close(); detector = null }
             audio.stop()
             lark.stop()
             gimbal.release()
@@ -309,6 +324,9 @@ class Engine private constructor(private val context: Context) {
         } else if (st <= PowerManager.THERMAL_STATUS_LIGHT && saver && recorder == null && rtmp == null) {
             saver = false; openCamera(); toast("Esfriou: a câmera voltou para 4K", "ok")
         }
+        val wasFollowing = followOn
+        updateFollow()
+        if (wasFollowing && !followOn && st >= PowerManager.THERMAL_STATUS_SEVERE) toast("Celular muito quente: o seguimento pausou até esfriar", "aviso")
         dirty = true
     }
 
@@ -444,6 +462,7 @@ class Engine private constructor(private val context: Context) {
             renderer.setCover(spec, if (sting) 0 else c.fadeMs)
             // nas telas de espera, os microfones ficam mudos (se a configuração pedir)
             audio.coverMuted = spec != null && settings.audio.muteOnCover && (spec.kind in ESPERA || spec.kind == "preto" || spec.kind == "fundo")
+            handler.post { updateFollow() }
             dirty = true
         }
         if (sting) playSting(apply) else apply()
@@ -512,7 +531,7 @@ class Engine private constructor(private val context: Context) {
     fun removeBackground(id: String) = handler.post {
         val bg = settings.covers.uploaded.firstOrNull { it.id == id } ?: return@post
         bg.file?.let { File(overlays.uploadDir, it).delete() }
-        store.update { s -> s.copy(covers = s.covers.copy(uploaded = s.covers.uploaded - bg, background = if (s.covers.background == id) "ceu" else s.covers.background)) }
+        store.update { s -> s.copy(covers = s.covers.copy(uploaded = s.covers.uploaded - bg, background = if (s.covers.background == id) dev.neurodynamics.broadcaster.video.FUNDO_PADRAO else s.covers.background)) }
         overlays.uploaded = settings.covers.uploaded
         dirty = true
     }
@@ -525,12 +544,14 @@ class Engine private constructor(private val context: Context) {
         gimbal.stopAll()
         framer.goTo(View(sc.cx, sc.cy, sc.zoom), sc.transitionMs, System.nanoTime())
         if (sc.useGimbal && gimbal.ready) gimbal.goTo(sc.yaw, sc.pitch, sc.transitionMs)
+        updateFollow()
         dirty = true
     }
 
     fun setScenes(list: List<Scene>) = handler.post {
         store.update { it.copy(scenes = list.take(24)) }
         if (activeScene != null && list.none { it.id == activeScene }) activeScene = null
+        updateFollow()
         dirty = true
     }
 
@@ -544,6 +565,7 @@ class Engine private constructor(private val context: Context) {
             gimbal.yaw, gimbal.pitch, v.zoom, v.cx, v.cy, 2000, useGimbal = gimbal.ready)
         store.update { it.copy(scenes = list) }
         activeScene = if (i >= 0) list[i].id else list.last().id
+        updateFollow()
         toast("Posição gravada na cena", "ok")
         dirty = true
     }
@@ -554,6 +576,7 @@ class Engine private constructor(private val context: Context) {
         val m = settings.moves.firstOrNull { it.id == id } ?: return@post
         if (!gimbal.ready) { toast("Conecte o gimbal para rodar o movimento", "aviso"); return@post }
         activeScene = null
+        updateFollow()
         gimbal.run(m)
         dirty = true
     }
@@ -562,13 +585,156 @@ class Engine private constructor(private val context: Context) {
 
     fun joystick(x: Float, y: Float) {
         val g = settings.gimbal
-        if (x != 0f || y != 0f) activeScene = null
+        if ((x != 0f || y != 0f) && activeScene != null) { activeScene = null; handler.post { updateFollow() } }
         gimbal.joystick(x, if (g.invertPitch) -y else y, g.speed.coerceIn(0.1f, 1f) * Gimbal.MAX_DPS)
     }
 
-    fun zoomRate(r: Float) { if (r != 0f) activeScene = null; framer.zoomRate(r, System.nanoTime()); dirty = true }
+    fun zoomRate(r: Float) {
+        if (r != 0f && activeScene != null) { activeScene = null; handler.post { updateFollow() } }
+        framer.zoomRate(r, System.nanoTime()); dirty = true
+    }
 
-    fun setZoom(z: Float, ms: Int = 400) { val v = framer.current(); activeScene = null; framer.goTo(v.copy(zoom = z), ms, System.nanoTime()); dirty = true }
+    fun setZoom(z: Float, ms: Int = 400) {
+        val v = framer.current()
+        if (activeScene != null) { activeScene = null; handler.post { updateFollow() } }
+        framer.goTo(v.copy(zoom = z), ms, System.nanoTime()); dirty = true
+    }
+
+    /* ======================= seguimento de pessoa ======================= */
+
+    /*
+     * Numa cena marcada para seguir, o render manda a câmera inteira, pequena,
+     * 5 vezes por segundo (2 com o celular morno); o detector acha as pessoas,
+     * o rastreador dá um número a cada uma e a escolhida é seguida pelo
+     * recorte (sempre) e pelo gimbal (se a cena usa o gimbal). Fora dessas
+     * cenas nada disso roda, e o detector é fechado depois de meio minuto.
+     */
+    private val visionLock = Any()
+    private var detector: PersonDetector? = null
+    private val tracker = Tracker()
+    private var followOn = false
+    private var followAvailable = true
+    private var followNote: String? = null
+    private var followTarget: Int? = null
+    private var followLastBox: Box? = null
+    private var followPeople: List<SeenPerson> = emptyList()
+    private var followRate = 0f
+    private var anaCount = 0
+    private var anaSinceMs = 0L
+    private var pickNext = false
+    private var pickId: Int? = null
+    private val closeDetector = Runnable { io.execute { synchronized(visionLock) { detector?.close(); detector = null } } }
+
+    private fun followScene(): Scene? = activeScene?.let { id -> settings.scenes.firstOrNull { it.id == id && it.follow } }
+
+    /** Liga ou desliga a análise conforme a cena no ar, a tela de espera, o calor e o interruptor. */
+    private fun updateFollow() {
+        val f = settings.follow
+        val sc = followScene()
+        followNote = when {
+            sc == null -> null
+            !f.enabled -> "O seguimento está desligado"
+            cover != null -> "Parado enquanto há uma tela no ar"
+            thermal >= PowerManager.THERMAL_STATUS_SEVERE -> "Pausado: o celular está muito quente"
+            !followAvailable -> "O detector de pessoas não abriu neste aparelho"
+            else -> null
+        }
+        val want = sc != null && followNote == null
+        renderer.analysisIntervalMs = if (thermal >= PowerManager.THERMAL_STATUS_MODERATE) 500 else 200
+        if (want == followOn) { dirty = true; return }
+        followOn = want
+        if (want) {
+            handler.removeCallbacks(closeDetector)
+            tracker.reset(); followLastBox = null; anaCount = 0; anaSinceMs = 0L
+            renderer.onAnalysis = { bmp -> analyze(bmp) }
+            Logs.i("Seguimento de pessoa ligado")
+        } else {
+            renderer.onAnalysis = null
+            framer.stopFollow()
+            followPeople = emptyList(); followTarget = null; followRate = 0f
+            handler.removeCallbacks(closeDetector)
+            handler.postDelayed(closeDetector, 30_000)
+            Logs.i("Seguimento de pessoa desligado")
+        }
+        dirty = true
+    }
+
+    /** Na thread da análise: acha as pessoas e entrega ao motor. */
+    private fun analyze(bmp: Bitmap) {
+        val dets: List<Detection>
+        try {
+            synchronized(visionLock) {
+                val d = detector ?: PersonDetector(context).also { detector = it }
+                if (!d.available) {
+                    d.close(); detector = null
+                    handler.post { followAvailable = false; updateFollow() }
+                    return
+                }
+                dets = d.detect(bmp)
+            }
+        } finally {
+            bmp.recycle()
+        }
+        val now = SystemClock.elapsedRealtime()
+        handler.post { onPeople(dets, now) }
+    }
+
+    private fun onPeople(dets: List<Detection>, nowMs: Long) {
+        if (!followOn) return
+        val sc = followScene() ?: return
+        anaCount++
+        if (anaSinceMs == 0L) anaSinceMs = nowMs
+        if (nowMs - anaSinceMs >= 2000) { followRate = anaCount * 1000f / (nowMs - anaSinceMs); anaCount = 0; anaSinceMs = nowMs }
+        val people = tracker.update(dets, nowMs)
+        val asked = pickId; pickId = null
+        val next = pickNext; pickNext = false
+        val chosen = when {
+            asked != null -> people.firstOrNull { it.id == asked && it.visible } ?: pickTarget(people, followTarget, followLastBox)
+            next -> nextTarget(people, followTarget) ?: pickTarget(people, followTarget, followLastBox)
+            else -> pickTarget(people, followTarget, followLastBox)
+        }
+        followTarget = chosen?.id
+        followPeople = people.filter { it.visible }.map {
+            SeenPerson(it.id, round3(it.box.x), round3(it.box.y), round3(it.box.w), round3(it.box.h))
+        }
+        if (chosen != null && chosen.visible) {
+            followLastBox = chosen.box
+            val f = settings.follow
+            val crop = framer.geometry.crop(View(0.5f, 0.5f, sc.zoom))
+            val (cx, cy) = aimCrop(chosen.box, crop.h)
+            framer.follow(View(cx, cy, sc.zoom), f.smoothness)
+            if (f.useGimbal && sc.useGimbal && gimbal.ready) {
+                val (hf, vf) = fieldOfView()
+                val (yaw, pitch) = aimGimbal(chosen.box, hf, vf)
+                gimbal.track(yaw, settings.gimbal.let { if (it.invertPitch) -pitch else pitch })
+            }
+        }
+        dirty = true
+    }
+
+    private fun round3(v: Float) = Math.round(v * 1000f) / 1000f
+
+    /** O campo de visão do quadro (horizontal, vertical), em graus. */
+    private fun fieldOfView(): Pair<Float, Float> {
+        val long = camOptions.firstOrNull { it.id == camInfo?.id }?.fovDeg?.takeIf { it in 20f..140f } ?: 70f
+        val g = framer.geometry
+        val ratio = min(g.frameW, g.frameH).toFloat() / max(g.frameW, g.frameH).coerceAtLeast(1)
+        val short = Math.toDegrees(2.0 * atan(tan(Math.toRadians(long / 2.0)) * ratio)).toFloat()
+        return if (g.frameW >= g.frameH) long to short else short to long
+    }
+
+    fun setFollow(f: FollowSettings) = handler.post {
+        store.update { it.copy(follow = f.copy(smoothness = f.smoothness.coerceIn(0f, 1f))) }
+        followAvailable = true
+        updateFollow()
+        dirty = true
+    }
+
+    /** Passa para a próxima pessoa (da esquerda para a direita). */
+    fun followNext() = handler.post { pickNext = true }
+
+    /** Segue a pessoa com este número (tocada na imagem da câmera). */
+    fun followPerson(id: Int) = handler.post { pickId = id }
 
     fun calibrateGimbal() { gimbal.calibrate(); toast("Centro do gimbal definido", "ok") }
 
@@ -759,6 +925,10 @@ class Engine private constructor(private val context: Context) {
             rtspClients = rtsp.clients,
             people = people,
             photos = photos,
+            follow = FollowState(
+                settings = s.follow, active = followOn, available = followAvailable, target = followTarget,
+                people = followPeople, rate = (followRate * 10).toInt() / 10f, note = followNote,
+            ),
         )
         _state.value = st
         listeners.forEach { it.onState(st) }

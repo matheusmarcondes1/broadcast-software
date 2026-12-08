@@ -90,6 +90,19 @@ data class Scene(
     val transitionMs: Int = 2000,
     /** false: só o zoom muda (o gimbal fica onde está) */
     val useGimbal: Boolean = true,
+    /** no ar, segue a pessoa (gimbal e recorte), com o zoom desta cena */
+    val follow: Boolean = false,
+)
+
+/** O seguimento de pessoa: o interruptor geral e o jeito de seguir. */
+@Serializable
+data class FollowSettings(
+    /** desligado, as cenas de seguir ficam paradas como uma cena comum */
+    val enabled: Boolean = true,
+    /** 0 lento e suave, 1 rápido */
+    val smoothness: Float = 0.45f,
+    /** o gimbal gira para manter a pessoa no quadro (senão só o recorte anda) */
+    val useGimbal: Boolean = true,
 )
 
 /** Um passo de um movimento programado. */
@@ -111,7 +124,7 @@ data class CoverText(val title: String, val subtitle: String = "", val extra: St
 data class Background(
     val id: String,
     val name: String,
-    /** "gerado" ou "imagem" */
+    /** "gerado", "papel" (papel de parede da marca) ou "imagem" (enviada) */
     val kind: String = "gerado",
     /** gerado: campo, grade, ondas, orbita, chapado */
     val style: String = "campo",
@@ -129,7 +142,7 @@ data class Background(
 @Serializable
 data class CoverSettings(
     /** o fundo do texto livre, da abertura e de "só o fundo": ceu, preto ou uma imagem enviada */
-    val background: String = "ceu",
+    val background: String = dev.neurodynamics.broadcaster.video.FUNDO_PADRAO,
     val texts: Map<String, CoverText> = mapOf(
         "texto" to CoverText("Já voltamos", "Estamos ajustando a câmera."),
         "abertura" to CoverText("NeuroDynamics ao vivo", "Conversa aberta com a equipe"),
@@ -179,6 +192,7 @@ data class Settings(
     val scenes: List<Scene> = defaultScenes(),
     val moves: List<Move> = emptyList(),
     val gimbal: GimbalSettings = GimbalSettings(),
+    val follow: FollowSettings = FollowSettings(),
     /** já passou pela tela de entrada */
     val onboarded: Boolean = false,
 )
@@ -188,6 +202,7 @@ fun defaultScenes(): List<Scene> = listOf(
     Scene("geral", "Plano geral", zoom = 1f, transitionMs = 2000),
     Scene("medio", "Plano médio", zoom = 1.6f, transitionMs = 1800),
     Scene("fechado", "Plano fechado", zoom = 2.4f, transitionMs = 1600),
+    Scene("seguir", "Seguindo quem fala", zoom = 1.8f, transitionMs = 1600, follow = true),
 )
 
 val json = Json {

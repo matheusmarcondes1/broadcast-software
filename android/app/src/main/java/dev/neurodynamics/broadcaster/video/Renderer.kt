@@ -37,6 +37,7 @@ class Renderer(private val context: Context, private val overlays: Overlays) {
     private val handler = Handler(thread.looper)
     private val bg = Executors.newSingleThreadExecutor { Thread(it, "render-bg") }
     private val readers = Executors.newSingleThreadExecutor { Thread(it, "render-read") }
+    private val analysts = Executors.newSingleThreadExecutor { Thread(it, "render-vision").apply { priority = Thread.NORM_PRIORITY - 1 } }
 
     private lateinit var egl: EglCore
     private lateinit var oes: QuadProgram
@@ -107,7 +108,8 @@ class Renderer(private val context: Context, private val overlays: Overlays) {
             player.release(); surface.release(); st.release(); deleteTexture(tex)
         }
     }
-    private class Layer(val spec: CoverSpec, val tex: Int, val loop: Any? = null)
+    /** [under]: o papel de parede escurecido sob um laço de vídeo (0: o laço vai sozinho, como no kit). */
+    private class Layer(val spec: CoverSpec, val tex: Int, val loop: Any? = null, val under: Int = 0)
     private var cover: Layer? = null
     private var prevCover: Layer? = null
     private var coverStartNs = 0L
@@ -155,6 +157,15 @@ class Renderer(private val context: Context, private val overlays: Overlays) {
     @Volatile var cameraJpegIntervalMs = 250
     /** O lado maior das prévias em JPEG. */
     @Volatile var jpegLong = 640
+
+    // a análise (o seguimento de pessoa): a câmera inteira, pequena, numa thread própria
+    private var anaFbo: Fbo? = null
+    private var anaBuf: ByteBuffer? = null
+    private val anaBusy = AtomicBoolean(false)
+    private var lastAnaNs = 0L
+    /** Recebe a câmera inteira, de pé, com o lado maior em [ANALYSIS_LONG]. Roda fora do render; a próxima só vem quando esta volta. */
+    @Volatile var onAnalysis: ((Bitmap) -> Unit)? = null
+    @Volatile var analysisIntervalMs = 200
 
     // a foto pedida (lida no próximo quadro da câmera, no tamanho todo)
     @Volatile private var photoCb: ((Bitmap?) -> Unit)? = null
@@ -245,15 +256,10 @@ class Renderer(private val context: Context, private val overlays: Overlays) {
         // as telas de espera da marca são laços de vídeo: a fusão começa quando chega o primeiro quadro
         val video = esperaAsset(spec.kind, spec.lang, h > w)?.takeIf { spec.title.isBlank() && spec.subtitle.isBlank() && assetExists(it) }
         if (video != null) {
-            handler.post {
-                if (coverSpec != spec) return@post
-                val loop = try { Loop(video) } catch (e: Exception) { Logs.e("Tela em vídeo $video", e); null }
-                if (loop == null) { coverSpec = null; setCover(spec.copy(title = " "), fade); return@post }
-                val layer = Layer(spec, 0, loop)
-                var started = false
-                val go = { if (!started) { started = true; if (coverSpec == spec) startCover(layer, fade) else freeLayer(layer) } }
-                loop.onFirst = go
-                handler.postDelayed({ go() }, 1500)
+            // com um papel de parede (ou imagem enviada) escolhido, ele fica por trás do laço
+            bg.execute {
+                val ub = if (overlays.hasPicture(spec.background)) try { overlays.underlay(spec.background, w, h) } catch (e: Exception) { Logs.e("Fundo da tela", e); null } else null
+                handler.post { startLoop(spec, video, ub, fade) }
             }
             return
         }
@@ -267,11 +273,24 @@ class Renderer(private val context: Context, private val overlays: Overlays) {
         }
     }
 
+    private fun startLoop(spec: CoverSpec, video: String, ub: Bitmap?, fade: Int) {
+        if (coverSpec != spec) { ub?.recycle(); return }
+        val loop = try { Loop(video) } catch (e: Exception) { Logs.e("Tela em vídeo $video", e); null }
+        if (loop == null) { ub?.recycle(); coverSpec = null; setCover(spec.copy(title = " "), fade); return }
+        val under = ub?.let { val t = bitmapTexture(it); it.recycle(); t } ?: 0
+        val layer = Layer(spec, 0, loop, under)
+        var started = false
+        val go = { if (!started) { started = true; if (coverSpec == spec) startCover(layer, fade) else freeLayer(layer) } }
+        loop.onFirst = go
+        handler.postDelayed({ go() }, 1500)
+    }
+
     private fun assetExists(path: String): Boolean = try { context.assets.openFd(path).close(); true } catch (_: Exception) { false }
 
     private fun freeLayer(l: Layer) {
         (l.loop as? Loop)?.release()
         if (l.tex != 0) deleteTexture(l.tex)
+        if (l.under != 0) deleteTexture(l.under)
     }
 
     private fun startCover(next: Layer?, fade: Int) {
@@ -425,6 +444,7 @@ class Renderer(private val context: Context, private val overlays: Overlays) {
             recordSurf?.let { present(it, ts) { recordSurf = null } }
             previewSurf?.let { drawPreview(it, fb) }
             readCameraJpeg(now)
+            readAnalysis(now)
             readPhoto()
             readJpeg(fb, now)
             countFps(now)
@@ -437,7 +457,18 @@ class Renderer(private val context: Context, private val overlays: Overlays) {
         val loop = l.loop as? Loop
         loop?.update()
         if (alpha <= 0f) return
-        if (loop != null) { if (loop.hasFrame) oes.draw(loop.tex, loop.m, alpha = alpha); return }
+        if (loop != null) {
+            if (!loop.hasFrame) return
+            if (l.under != 0) {
+                // o papel de parede e, por cima, o laço do kit em "tela": o preto do laço deixa o fundo
+                // aparecer, o texto e a marca clareiam por cima
+                tex2d.draw(l.under, TexMath.plain(true), alpha = alpha)
+                GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_COLOR)
+                oes.draw(loop.tex, loop.m, alpha = alpha)
+                GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+            } else oes.draw(loop.tex, loop.m, alpha = alpha)
+            return
+        }
         tex2d.draw(l.tex, TexMath.plain(true), alpha = alpha)
         if (l.spec.kind == "logo" && logoTex != 0) {
             // a logo passeia devagar pela tela, quicando nas bordas
@@ -559,6 +590,37 @@ class Renderer(private val context: Context, private val overlays: Overlays) {
         }
     }
 
+    private fun readAnalysis(now: Long) {
+        val cb = onAnalysis ?: return
+        if (!haveCamera || now - lastAnaNs < analysisIntervalMs * 1_000_000L) return
+        if (!anaBusy.compareAndSet(false, true)) return
+        lastAnaNs = now
+        val (w, h) = longSide(frameAspect, ANALYSIS_LONG)
+        try {
+            var f = anaFbo
+            if (f == null || f.width != w || f.height != h) { f?.release(); f = Fbo(w, h); anaFbo = f }
+            egl.makeCurrentOffscreen()
+            f.bind()
+            GLES20.glDisable(GLES20.GL_BLEND)
+            oes.draw(camTex, TexMath.mul(stM, TexMath.cameraCrop(Box.FULL, rotation, readOrder = true)))
+            var buf = anaBuf
+            if (buf == null || buf.capacity() != w * h * 4) { buf = ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder()); anaBuf = buf }
+            buf!!.rewind()
+            GLES20.glReadPixels(0, 0, w, h, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, buf)
+            val b = buf
+            analysts.execute {
+                try {
+                    b.rewind()
+                    val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                    bmp.copyPixelsFromBuffer(b)
+                    cb(bmp)
+                } catch (e: Exception) { Logs.e("Seguimento", e) } finally { anaBusy.set(false) }
+            }
+        } catch (e: Exception) {
+            anaBusy.set(false); Logs.e("Seguimento", e)
+        }
+    }
+
     /** A foto: a câmera inteira, de pé, no tamanho do quadro (até 4K). */
     fun takePhoto(cb: (Bitmap?) -> Unit) { photoCb = cb }
 
@@ -646,7 +708,7 @@ class Renderer(private val context: Context, private val overlays: Overlays) {
                 stopSting()
                 listOfNotNull(streamSurf, recordSurf, previewSurf).forEach { egl.releaseSurface(it) }
                 streamSurf = null; recordSurf = null; previewSurf = null
-                program?.release(); camJpegFbo?.release(); jpegFbo?.release()
+                program?.release(); camJpegFbo?.release(); jpegFbo?.release(); anaFbo?.release()
                 listOfNotNull(cover, prevCover).forEach { freeLayer(it) }
                 tarja?.let { freeTarja(it) }; deleteTexture(ruleTex); deleteTexture(logoTex); deleteTexture(stingTex)
                 cameraTexture.release()
@@ -656,7 +718,12 @@ class Renderer(private val context: Context, private val overlays: Overlays) {
         } catch (e: Exception) {
             Logs.e("Fechando o render", e)
         }
-        bg.shutdown(); readers.shutdown()
+        bg.shutdown(); readers.shutdown(); analysts.shutdown()
         thread.quitSafely()
+    }
+
+    companion object {
+        /** o lado maior da imagem do seguimento de pessoa */
+        const val ANALYSIS_LONG = 320
     }
 }

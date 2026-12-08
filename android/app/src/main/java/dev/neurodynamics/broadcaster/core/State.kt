@@ -194,4 +194,24 @@ data class EngineState(
     val rtspClients: Int,
     val people: List<Person>,
     val photos: Photos,
+    val follow: FollowState,
+)
+
+/** Uma pessoa vista pelo seguimento, no espaço do quadro inteiro (0..1). */
+@Serializable
+data class SeenPerson(val id: Int, val x: Float, val y: Float, val w: Float, val h: Float)
+
+@Serializable
+data class FollowState(
+    val settings: FollowSettings,
+    /** uma cena de seguir está no ar e o detector está rodando */
+    val active: Boolean = false,
+    /** o detector carregou (false: o aparelho não conseguiu abrir o modelo) */
+    val available: Boolean = true,
+    val target: Int? = null,
+    val people: List<SeenPerson> = emptyList(),
+    /** análises por segundo */
+    val rate: Float = 0f,
+    /** por que não está seguindo agora (calor, tela de espera...) */
+    val note: String? = null,
 )

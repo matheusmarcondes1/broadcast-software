@@ -6,6 +6,8 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
+import android.widget.Toast
+import androidx.activity.addCallback
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -90,9 +92,17 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        WindowCompat.getInsetsController(window, window.decorView).apply {
-            hide(WindowInsetsCompat.Type.systemBars())
-            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        immersive()
+        // voltar não fecha o app sem querer: gravando ou ao vivo, não sai; parado, pede o segundo toque
+        onBackPressedDispatcher.addCallback(this) {
+            val st = Engine.peek()?.state?.value
+            val busy = st != null && (st.record.active || st.live.state == "ao_vivo" || st.live.state == "conectando" || st.live.state == "reconectando")
+            val now = System.currentTimeMillis()
+            when {
+                busy -> Toast.makeText(this@MainActivity, "Pare a gravação e a live antes de sair", Toast.LENGTH_SHORT).show()
+                now - lastBack < 2500 -> finish()
+                else -> { lastBack = now; Toast.makeText(this@MainActivity, "Para sair, volte de novo", Toast.LENGTH_SHORT).show() }
+            }
         }
         granted = hasAll()
         if (granted) BroadcastService.start(this)
@@ -105,6 +115,27 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    private var lastBack = 0L
+
+    /** Tela cheia: as barras do Android só aparecem com um deslize na borda e somem sozinhas. */
+    private fun immersive() {
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            hide(WindowInsetsCompat.Type.systemBars())
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        immersive()
+    }
+
+    // depois de um pedido de permissão, do teclado ou de outro app, as barras voltam: esconde de novo
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) immersive()
     }
 
     override fun onPause() {
