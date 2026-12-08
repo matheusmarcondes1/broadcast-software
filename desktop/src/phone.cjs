@@ -30,9 +30,8 @@ class Phone {
 
   info() { return this.json("/api/info"); }
   state() { return this.json("/api/state"); }
-  pastas() { return this.json("/api/pastas"); }
-  arquivos(caminho) { return this.json("/api/arquivos?caminho=" + encodeURIComponent(caminho)); }
-  marcar(caminho, nomes, onde = "onedrive") { return this.post("/api/marcar", { caminho, nomes, onde }); }
+  gallery() { return this.json("/api/gallery"); }
+  pin() { return this.json("/api/pin"); }
   cmd(c, args = {}) { return this.post("/api/cmd", Object.assign({ c }, args)); }
 
   async login(pin) {
@@ -42,11 +41,10 @@ class Phone {
     return this.token;
   }
 
-  /** Baixa um arquivo da pasta de mídia para [dest], passando por "<dest>.parcial". Devolve os bytes gravados. */
-  async download(caminho, dest, onBytes) {
-    const url = "/media/" + caminho.split("/").map(encodeURIComponent).join("/");
-    const r = await fetch(this.base + url, { headers: this.headers(), signal: AbortSignal.timeout(6 * 3600 * 1000) });
-    if (!r.ok) throw new Error(`Download de ${caminho}: HTTP ${r.status}`);
+  /** Baixa um item da galeria para [dest], passando por "<dest>.parcial". Devolve os bytes gravados. */
+  async downloadItem(item, dest, onBytes) {
+    const r = await fetch(`${this.base}/api/gallery/${encodeURIComponent(item.kind)}/${encodeURIComponent(item.id)}`, { headers: this.headers(), signal: AbortSignal.timeout(6 * 3600 * 1000) });
+    if (!r.ok) throw new Error(`Download de ${item.name}: HTTP ${r.status}`);
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     const tmp = dest + ".parcial";
     let n = 0;

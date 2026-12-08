@@ -89,6 +89,11 @@ class Om7(private val context: Context) {
         private set
     var onChange: (() -> Unit)? = null
     var onLog: ((String) -> Unit)? = null
+    /** o gimbal de sempre (pelo nome anunciado): conecta nele quando aparecer e tenta voltar se a conexão cair */
+    @Volatile var preferred: String? = null
+    /** avisa o nome do gimbal que ficou pronto (para lembrar dele) */
+    var onReady: ((String) -> Unit)? = null
+    private var retries = 0
 
     fun hasPermission(): Boolean =
         if (Build.VERSION.SDK_INT >= 31) listOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT).all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
@@ -107,8 +112,9 @@ class Om7(private val context: Context) {
                 if (found.put(name, r.device) == null) {
                     log("Achou $name (${r.rssi} dBm)")
                     update { it.copy(found = found.keys.toList()) }
-                    // conecta sozinho no primeiro OM7 que aparecer
-                    if (state.state == "buscando" && name.startsWith("OM7")) connect(name)
+                    // conecta sozinho no gimbal de sempre, ou no primeiro OM7 que aparecer
+                    val p = preferred
+                    if (state.state == "buscando" && (name == p || (p == null && name.startsWith("OM7")))) connect(name)
                 }
             }
         }
@@ -116,8 +122,8 @@ class Om7(private val context: Context) {
     }
 
     /** Procura o gimbal. Deixe-o ligado e procurando o celular (luz piscando). */
-    fun scan() = handler.post {
-        if (!hasPermission()) { update { it.copy(state = "erro", error = "Falta a permissão de Bluetooth") }; return@post }
+    fun scan(): Boolean = handler.post {
+        if (!hasPermission()) { update { it.copy(state = "sem_permissao", error = "Falta a permissão de Bluetooth: permita na tela do celular") }; return@post }
         val adapter = bt?.adapter
         if (adapter == null || !adapter.isEnabled) { update { it.copy(state = "erro", error = "Ligue o Bluetooth do celular") }; return@post }
         closeGatt()
@@ -139,7 +145,7 @@ class Om7(private val context: Context) {
         gatt = d.connectGatt(context, false, gattCb, BluetoothDevice.TRANSPORT_LE, BluetoothDevice.PHY_LE_1M_MASK, handler)
     }
 
-    fun disconnect() = handler.post { stopMotion(); closeGatt(); update { Om7State(found = found.keys.toList()) } }
+    fun disconnect() = handler.post { retries = 99; stopMotion(); closeGatt(); update { Om7State(found = found.keys.toList()) }; handler.postDelayed({ retries = 0 }, 1000) }
 
     private fun closeGatt() {
         try { gatt?.disconnect() } catch (_: Exception) {}
@@ -159,6 +165,8 @@ class Om7(private val context: Context) {
                 update { it.copy(state = "desligado", notifying = false, moving = false, error = if (status != 0) "Conexão caiu ($status)" else null) }
                 try { g.close() } catch (_: Exception) {}
                 if (gatt == g) { gatt = null; fff5 = null }
+                // caiu sem ninguém pedir: procura de novo, algumas vezes
+                if (status != 0 && preferred != null && retries < 5) { retries++; handler.postDelayed({ if (state.state == "desligado") scan() }, 3000L * retries) }
             }
         }
 
@@ -186,6 +194,7 @@ class Om7(private val context: Context) {
                 log("Notificações de FFF4: status $status")
                 startMs = SystemClock.elapsedRealtime()
                 update { it.copy(state = if (status == 0) "pronto" else "erro", notifying = status == 0, error = if (status != 0) "CCCD recusado ($status)" else null) }
+                if (status == 0) { retries = 0; state.name?.let { n -> onReady?.invoke(n) } }
                 // a bateria pelo serviço padrão, enquanto o DUML não diz
                 g.getService(BATTERY)?.getCharacteristic(BATTERY_LEVEL)?.let { g.readCharacteristic(it) }
             }

@@ -19,7 +19,10 @@ keystore.properties
 desktop/node_modules/
 desktop/dist/
 desktop/out/
-desktop/vendor/platform-tools/
+desktop/vendor/
+desktop/release/
+# a página de conexão é gerada do web/ (npm run build:desktop)
+desktop/renderer/
 
 # Registros brutos e dados pessoais nunca vão para o repositório
 *.btsnoop

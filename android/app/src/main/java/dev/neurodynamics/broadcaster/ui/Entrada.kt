@@ -1,124 +1,141 @@
 package dev.neurodynamics.broadcaster.ui
 
 import android.graphics.BitmapFactory
-import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import dev.neurodynamics.broadcaster.core.Engine
-import dev.neurodynamics.broadcaster.core.json
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
-
-private data class Foto(val arquivo: String, val autor: String, val banco: String)
 
 /**
- * A entrada: uma foto do banco de imagens da marca, em tela cheia, e uma
- * faixa sólida com o login do SOMA (o mesmo do Studio). Dá para seguir sem conta.
+ * A entrada, em pé: o símbolo, o nome e o login do SOMA num cartão de
+ * vidro sobre o preto. A conta dá nome a quem opera; dá para seguir sem.
  */
 @Composable
 fun Entrada(engine: Engine, onDone: () -> Unit) {
     val ctx = LocalContext.current
-    val fotos = remember {
-        try {
-            json.parseToJsonElement(ctx.assets.open("fotos/creditos.json").bufferedReader().readText()).jsonArray.map {
-                val o = it.jsonObject
-                Foto(o["arquivo"]!!.jsonPrimitive.content, o["autor"]?.jsonPrimitive?.content ?: "", o["banco"]?.jsonPrimitive?.content ?: "")
-            }
-        } catch (_: Exception) { emptyList() }
-    }
-    var i by remember { mutableIntStateOf(0) }
-    LaunchedEffect(fotos) { while (fotos.size > 1) { delay(9000); i = (i + 1) % fotos.size } }
-    var email by remember { mutableStateOf(engine.studio.sessao?.email ?: "") }
+    var conta by remember { mutableStateOf(engine.soma.conta) }
+    var email by remember { mutableStateOf(conta?.email ?: "") }
     var senha by remember { mutableStateOf("") }
     var erro by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val simbolo = remember { runCatching { ctx.assets.open("logos/simbolo.png").use { BitmapFactory.decodeStream(it) } }.getOrNull() }
 
-    Row(Modifier.fillMaxSize()) {
-        Box(Modifier.weight(1.4f).fillMaxHeight()) {
-            Crossfade(targetState = fotos.getOrNull(i), label = "foto") { f ->
-                val bmp = remember(f) { f?.let { runCatching { ctx.assets.open("fotos/${it.arquivo}").use { s -> BitmapFactory.decodeStream(s) } }.getOrNull() } }
-                if (bmp != null) Image(bmp.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                else Box(Modifier.fillMaxSize().background(Nd.CortexDark))
-            }
-            fotos.getOrNull(i)?.let { f ->
-                Text("Foto: ${f.autor} / ${f.banco.replaceFirstChar { it.uppercase() }}", style = MaterialTheme.typography.labelSmall,
-                    color = Nd.Medula, modifier = Modifier.align(Alignment.BottomStart).background(Nd.Sulco.copy(alpha = 0.7f)).padding(horizontal = 10.dp, vertical = 6.dp))
-            }
+    fun entrar() {
+        if (busy || email.isBlank() || senha.isBlank()) return
+        busy = true; erro = null
+        scope.launch {
+            val r = withContext(Dispatchers.IO) { engine.soma.entrar(email, senha) }
+            busy = false
+            if (r == null) { engine.markDirty(); onDone() } else erro = r
+        }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        // uma luz de Cortex vinda de cima, parada (o único brilho da tela)
+        Canvas(Modifier.fillMaxSize()) {
+            drawRect(Brush.radialGradient(listOf(Nd.Cortex.copy(alpha = 0.55f), Nd.CortexDark.copy(alpha = 0.25f), Color.Transparent),
+                center = Offset(size.width * 0.5f, -size.height * 0.05f), radius = size.width * 1.1f))
         }
         Column(
-            Modifier.width(420.dp).fillMaxHeight().background(Nd.CortexDark).padding(40.dp),
+            Modifier.fillMaxSize().systemBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 28.dp, vertical = 32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            val logo = remember { runCatching { ctx.assets.open("logos/imagotipo-branco.png").use { BitmapFactory.decodeStream(it) } }.getOrNull() }
-            logo?.let { Image(it.asImageBitmap(), "NeuroDynamics", Modifier.width(220.dp)) }
+            Spacer(Modifier.height(40.dp))
+            simbolo?.let { Image(it.asImageBitmap(), "NeuroDynamics", Modifier.size(64.dp)) }
             Spacer(Modifier.height(28.dp))
-            Box(Modifier.width(48.dp).height(5.dp).background(Nd.Accent))
-            Spacer(Modifier.height(16.dp))
-            Text("Broadcaster", style = MaterialTheme.typography.displaySmall, color = Nd.Medula)
-            Text("Transmita, grave e controle a câmera de qualquer aparelho da rede.", style = MaterialTheme.typography.bodyMedium, color = Nd.CortexLight)
-            Spacer(Modifier.height(28.dp))
-            OutlinedTextField(email, { email = it }, label = { Text("E-mail do SOMA") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
+            Text("Broadcaster", style = MaterialTheme.typography.displaySmall, color = Nd.Ink)
             Spacer(Modifier.height(8.dp))
-            OutlinedTextField(senha, { senha = it }, label = { Text("Senha") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
-            erro?.let { Text(it, color = Nd.Warn, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp)) }
-            Spacer(Modifier.height(16.dp))
-            Button(
-                onClick = {
-                    busy = true; erro = null
-                    scope.launch {
-                        val r = withContext(Dispatchers.IO) { engine.studio.entrar(email, senha) }
-                        busy = false
-                        if (r == null) { engine.markDirty(); onDone() } else erro = r
+            Text("Este celular grava. O controle e o estúdio fazem o resto.",
+                style = MaterialTheme.typography.bodyLarge, color = Nd.Nevoa, modifier = Modifier.widthIn(max = 320.dp))
+            Spacer(Modifier.height(36.dp))
+            Column(Modifier.widthIn(max = 420.dp).fillMaxWidth().glass(24.dp).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(conta?.let { "Conectado como ${it.nome}" } ?: "Entre com a conta do SOMA", style = MaterialTheme.typography.titleMedium, color = Nd.Ink)
+                val fieldColors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = Nd.Synapse, unfocusedBorderColor = Nd.Line2, cursorColor = Nd.Synapse,
+                    focusedLabelColor = Nd.Synapse, unfocusedLabelColor = Nd.Nevoa,
+                    focusedContainerColor = Color(0x0DFFFFFF), unfocusedContainerColor = Color(0x08FFFFFF),
+                )
+                if (conta == null) {
+                    OutlinedTextField(email, { email = it }, label = { Text("E-mail") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp), colors = fieldColors,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next))
+                    OutlinedTextField(senha, { senha = it }, label = { Text("Senha") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp), colors = fieldColors,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
+                        keyboardActions = KeyboardActions(onGo = { entrar() }))
+                    erro?.let { Text(it, color = Nd.BadTx, style = MaterialTheme.typography.bodyMedium) }
+                    Button(
+                        onClick = ::entrar,
+                        enabled = !busy && email.isNotBlank() && senha.isNotBlank(),
+                        modifier = Modifier.fillMaxWidth().height(52.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Nd.Synapse, contentColor = Nd.CortexDark,
+                            disabledContainerColor = Color(0x14FFFFFF), disabledContentColor = Nd.Nevoa),
+                    ) { Text(if (busy) "Entrando…" else "Entrar", style = MaterialTheme.typography.labelLarge) }
+                } else {
+                    Text(conta!!.email, style = MaterialTheme.typography.bodyMedium, color = Nd.Nevoa)
+                    Button(
+                        onClick = onDone,
+                        modifier = Modifier.fillMaxWidth().height(52.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Nd.Synapse, contentColor = Nd.CortexDark),
+                    ) { Text("Continuar", style = MaterialTheme.typography.labelLarge) }
+                    TextButton(onClick = { engine.soma.sair(); conta = null; email = ""; engine.markDirty() }, modifier = Modifier.fillMaxWidth()) {
+                        Text("Sair da conta", color = Nd.Nevoa)
                     }
-                },
-                enabled = !busy && email.isNotBlank() && senha.isNotBlank(),
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text(if (busy) "Entrando…" else "Entrar") }
-            TextButton(onClick = onDone, modifier = Modifier.fillMaxWidth()) { Text("Seguir sem conta", color = Nd.CortexLight) }
-            Spacer(Modifier.height(8.dp))
-            Text("Com a conta, os takes vão para o Studio e o seu nome assina as pastas e os termos.",
-                style = MaterialTheme.typography.bodySmall, color = Nd.CortexMedium)
+                }
+            }
+            if (conta == null) {
+                Spacer(Modifier.height(12.dp))
+                TextButton(onClick = onDone) { Text("Seguir sem conta", color = Nd.CortexMedium, style = MaterialTheme.typography.labelLarge) }
+            }
+            Spacer(Modifier.height(40.dp))
         }
     }
 }
