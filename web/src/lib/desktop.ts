@@ -34,7 +34,7 @@ export interface DesktopView {
   phoneError: string | null;
   appVersion: string | null;
   apk: { name: string; version: string | null } | null;
-  obs: { connected: boolean; error: string | null; status: { streaming?: boolean; recording?: boolean; virtualcam?: boolean } | null; setup: string[] | null };
+  obs: { connected: boolean; error: string | null; status: { streaming?: boolean; recording?: boolean; virtualCam?: boolean } | null; setup: string[] | null };
   sync: { running: boolean; progress: { feitos: number; total: number; bytes: number; totalBytes: number; arquivo: string | null } | null; last: { at: number; copiados: number; pendentes?: number } | null; error: string | null };
   cfg: { obs: { host: string; port: number; password: string }; mediaRoot: string | null; autoSync: boolean; larkOnPc: boolean; larkDelayMs: number; autoObs: boolean; network: { ip: string } | null };
   view: "local" | "estudio";

@@ -41,7 +41,7 @@ export function Computador({ noEstudio = true }: { noEstudio?: boolean }) {
         <Row title="OBS" text={d.obs.connected ? (d.obs.setup?.length ? "Conectado e com a cena montada" : "Conectado") : (d.obs.error ?? "Abra o OBS com o WebSocket ligado")}>
           <div className="flex gap-1.5">
             <Button variant="contorno" size="sm" disabled={!d.obs.connected || !d.phone} onClick={() => call("obs.setup")}><MonitorPlay />Montar a cena</Button>
-            <Button variant={d.obs.status?.virtualcam ? "selecao" : "contorno"} size="sm" disabled={!d.obs.connected} onClick={() => call("obs.virtualcam", { on: !d.obs.status?.virtualcam })}>Câmera virtual</Button>
+            <Button variant={d.obs.status?.virtualCam ? "selecao" : "contorno"} size="sm" disabled={!d.obs.connected} onClick={() => call("obs.virtualcam", { on: !d.obs.status?.virtualCam })}>Câmera virtual</Button>
           </div>
         </Row>
         {!d.obs.connected ? (
