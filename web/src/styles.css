@@ -300,3 +300,34 @@
 .tarja[data-vivo] .tarja-linha:first-of-type > span { animation-delay: 0.3s; }
 @keyframes tarja-regua { from { transform: scaleY(0); } to { transform: scaleY(1); } }
 @keyframes tarja-linha { from { transform: translateY(110%); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* Áreas de trabalho do estúdio do computador. */
+.estudio-mesa { width: min(100%, 112rem); margin-inline: auto; padding: clamp(.75rem, 2vw, 2rem); flex: 1; }
+.estudio-areas { display: flex; flex-wrap: wrap; gap: .25rem 1rem; border-bottom: 1px solid var(--nd-line-2); }
+.estudio-areas a { display: inline-flex; align-items: center; min-height: 44px; color: var(--nd-nevoa); border-bottom: 2px solid transparent; }
+.estudio-areas a[aria-current] { color: var(--nd-ink); border-color: currentColor; }
+.estudio-mesa h1 { width: fit-content; font: 500 clamp(1.6rem, 3vw, 3rem)/1.15 var(--nd-font-display); margin-block: 1rem; letter-spacing: -.035em; }
+.estudio-grade, .estudio-paineis { display: grid; gap: .75rem; align-items: start; }
+.estudio-monitor, .estudio-paineis { min-width: 0; }
+.estudio-paineis[hidden] { display: none; }
+.estudio-salto { position: fixed; z-index: 50; inset: .25rem auto auto .25rem; transform: translateY(-160%); padding: .75rem; background: var(--nd-ink); color: var(--nd-void); }
+.estudio-salto:focus { transform: none; }
+.estudio-areas a:focus-visible { outline: 2px solid var(--nd-ink); outline-offset: 2px; }
+@media (min-width: 64rem) {
+  .estudio-grade { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
+}
+@media (min-width: 80rem) {
+  .estudio-grade { grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr); }
+  .estudio-paineis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 63.99rem) {
+  .estudio-grade:not([data-area="direcao"]) .estudio-monitor { order: 1; }
+}
+.estudio-monitor { display: grid; align-content: start; gap: .75rem; }
+
+.estudio-monitor { container: monitor / inline-size; }
+@container monitor (max-width: 30rem) {
+  .estudio-monitor .painel > header { flex-wrap: wrap; }
+  .estudio-monitor .painel > header > div { flex-basis: 100%; min-width: 0; }
+  .estudio-monitor .painel > header > div > * { max-width: 100%; }
+}

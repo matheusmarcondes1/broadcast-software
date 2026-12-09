@@ -16,8 +16,8 @@ export function Topo() {
   const [ask, setAsk] = useState(false);
   const online = status === "online" && !!s;
   return (
-    <header className="vidro sticky top-0 z-30 flex h-16 shrink-0 items-center gap-4 px-5">
-      <img src="/marca/logos/simbolo.png" alt="NeuroDynamics" className="size-8" />
+    <header className="vidro sticky top-0 z-30 flex min-h-16 shrink-0 flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2 sm:px-5">
+      <span className="nd-lockup nd-lockup-broadcaster"><span>NeuroDynamics Broadcaster</span></span>
       <div className="min-w-0">
         <div className="flex items-center gap-2 font-display text-base font-semibold">
           {online ? <Wifi className="size-4 text-cortex-medium" aria-label="Conectado" /> : <WifiOff className="pulsa size-4 text-warn" aria-label="Sem conexão" />}
@@ -25,7 +25,7 @@ export function Topo() {
         </div>
         <div className="truncate text-xs text-nevoa">{online ? `${s.device.usb ? "Pelo cabo" : s.device.ip ?? ""}, ${s.camera.width}×${s.camera.height}, ${s.video.orientation === "vertical" ? "9:16" : "16:9"}` : "Estúdio do Broadcaster"}</div>
       </div>
-      <div className="ml-auto flex items-center gap-2">
+      <div className="ml-auto flex max-w-full flex-wrap items-center gap-2">
         {online && s.record.active ? (
           <Button variant="gravar" onClick={() => setAsk(true)}><Square className="fill-current" />Parar <span className="valor">{tempo(s.record.seconds)}</span><span className="font-normal opacity-80">{tamanho(s.record.bytes)}</span></Button>
         ) : (

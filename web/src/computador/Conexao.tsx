@@ -35,9 +35,9 @@ export function Conexao() {
   return (
     <div className="flex min-h-dvh flex-col">
       <header className="vidro sticky top-0 z-30 flex h-16 shrink-0 items-center gap-4 px-5">
-        <img src="./simbolo.png" alt="NeuroDynamics" className="size-8" />
+        <span className="nd-lockup nd-lockup-broadcaster"><span>NeuroDynamics Broadcaster</span></span>
         <div className="min-w-0">
-          <div className="font-display text-base font-semibold">Broadcaster</div>
+
           <div className="truncate text-xs text-nevoa">App do computador{d?.version ? `, versão ${d.version}` : ""}</div>
         </div>
       </header>
@@ -58,6 +58,13 @@ export function Conexao() {
           <div className="esqueleto h-80 rounded-lg lg:col-span-2" />
         )}
       </main>
+      <footer className="nd-network" aria-label="NeuroDynamics">
+        <a href="https://neurodynamics.dev">NeuroDynamics</a>
+        <a href="https://selecao.neurodynamics.dev">Processo seletivo</a>
+        <a href="https://brand.neurodynamics.dev">Manual da marca</a>
+        <a href="https://membro.neurodynamics.dev">Portal do Membro</a>
+        <a href="mailto:hello@neurodynamics.dev">hello@neurodynamics.dev</a>
+      </footer>
       <Toaster position="bottom-right" />
     </div>
   );

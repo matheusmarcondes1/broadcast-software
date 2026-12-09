@@ -5,6 +5,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -40,6 +41,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.sp
+import dev.neurodynamics.broadcaster.R
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -50,7 +55,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * A entrada, em pé: o símbolo, o nome e o login do SOMA num cartão de
+ * A entrada, em pé: a assinatura, o nome e o login do SOMA num cartão de
  * vidro sobre o preto. A conta dá nome a quem opera; dá para seguir sem.
  */
 @Composable
@@ -62,7 +67,7 @@ fun Entrada(engine: Engine, onDone: () -> Unit) {
     var erro by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val simbolo = remember { runCatching { ctx.assets.open("logos/simbolo.png").use { BitmapFactory.decodeStream(it) } }.getOrNull() }
+    val marca = remember { runCatching { ctx.assets.open("logos/imagotipo-branco.png").use { BitmapFactory.decodeStream(it) } }.getOrNull() }
 
     fun entrar() {
         if (busy || email.isBlank() || senha.isBlank()) return
@@ -86,9 +91,10 @@ fun Entrada(engine: Engine, onDone: () -> Unit) {
             verticalArrangement = Arrangement.Center,
         ) {
             Spacer(Modifier.height(40.dp))
-            simbolo?.let { Image(it.asImageBitmap(), "NeuroDynamics", Modifier.size(64.dp)) }
-            Spacer(Modifier.height(28.dp))
-            Text("Broadcaster", style = MaterialTheme.typography.displaySmall, color = Nd.Ink)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                marca?.let { Image(it.asImageBitmap(), "NeuroDynamics", Modifier.size(width = 100.dp, height = 17.dp)) }
+                Text("Broadcaster", fontFamily = FontFamily(Font(R.font.nro_letra)), fontSize = 14.sp, color = Nd.Ink)
+            }
             Spacer(Modifier.height(8.dp))
             Text("Este celular grava. O controle e o estúdio fazem o resto.",
                 style = MaterialTheme.typography.bodyLarge, color = Nd.Nevoa, modifier = Modifier.widthIn(max = 320.dp))
