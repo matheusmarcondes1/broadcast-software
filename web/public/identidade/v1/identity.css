@@ -1,0 +1,61 @@
+@font-face { font-family: "NRO Letra"; src:url(nro-letra.woff2) format("woff2"); font-weight:400; font-display:swap; }
+/* Papéis do institucional. A assinatura acompanha a cor da superfície. */
+:root {
+  --nd-paper: #f5f6f4;
+  --nd-night: #050807;
+  --nd-muted: #a5ada8;
+  --nd-identity-line: #424944;
+  --nd-accent: #cedc00;
+  --nd-display: var(--fd, Archivo, sans-serif);
+  --nd-body: var(--f, "Instrument Sans", sans-serif);
+  --nd-platform: "NRO Letra", var(--nd-body);
+  --nd-gap: .625rem;
+}
+.nd-signature {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nd-gap);
+  font: 400 .875rem/1.1 var(--nd-platform);
+  white-space: nowrap;
+  color: inherit;
+}
+.nd-signature::before {
+  content: "";
+  width: 6.25rem;
+  aspect-ratio: 1553 / 264;
+  background: currentColor;
+  -webkit-mask: url(logo.svg) center / contain no-repeat;
+  mask: url(logo.svg) center / contain no-repeat;
+}
+.nd-brand-name {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.nd-signature:focus-visible, .nd-action:focus-visible, .nd-input:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+.nd-action, .nd-input {
+  min-height: 44px;
+  padding: .625rem 1rem;
+  border: 1px solid var(--nd-identity-line);
+  border-radius: .375rem;
+  font: inherit;
+}
+.nd-action { color: var(--nd-night); background: var(--nd-paper); cursor: pointer; }
+.nd-input { color: inherit; background: transparent; min-width: 0; }
+
+@media (min-width: 901px) {
+  body.lt-recolhida .lt-marca .nd-signature { display: none; }
+}
+.nd-network {
+  display: flex; flex-wrap: wrap; align-items: center;
+  gap: .25rem 1.25rem; padding: .75rem 1rem;
+  border-top: 1px solid var(--nd-identity-line);
+  color: inherit; font: 400 .875rem/1.35 var(--nd-body);
+}
+.nd-network a { display: inline-flex; align-items: center; min-height: 44px; color: inherit; }
+.nd-network a:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }

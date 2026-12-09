@@ -159,6 +159,7 @@ class RemoteServer(private val context: Context, private val core: Engine, priva
                     val p = call.parameters.getAll("path")!!.joinToString("/")
                     if (p.startsWith("logos/") || p.startsWith("fonts/")) asset(call, p) else call.respond(HttpStatusCode.NotFound)
                 }
+                get("/identidade/v1/{file}") { asset(call, "identidade/v1/" + call.parameters["file"].orEmpty()) }
                 get("/manifest.webmanifest") { asset(call, "manifest.webmanifest") }
                 get("/icon.svg") { asset(call, "icon.svg") }
 

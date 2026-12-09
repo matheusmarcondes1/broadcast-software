@@ -49,6 +49,13 @@ export function Estudio() {
           <Celular />
         </div>
       </main>
+      <footer className="nd-network" aria-label="NeuroDynamics">
+        <a href="https://neurodynamics.dev">NeuroDynamics</a>
+        <a href="https://selecao.neurodynamics.dev">Processo seletivo</a>
+        <a href="https://brand.neurodynamics.dev">Manual da marca</a>
+        <a href="https://membro.neurodynamics.dev">Portal do Membro</a>
+        <a href="mailto:hello@neurodynamics.dev">hello@neurodynamics.dev</a>
+      </footer>
       <Toaster position="bottom-right" />
     </div>
   );
