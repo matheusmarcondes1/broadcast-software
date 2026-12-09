@@ -1,0 +1,62 @@
+/* O espaço disponível escolhe a composição. As máscaras seguem a cor do texto. */
+.nd-lockup {
+  display: inline-block;
+  vertical-align: middle;
+  width: var(--largura-assinatura);
+  max-width: 100%;
+  min-width: 0;
+  container: assinatura / inline-size;
+}
+.nd-lockup::before {
+  content: "";
+  display: block;
+  width: 100%;
+  aspect-ratio: var(--proporcao-linha);
+  background: currentColor;
+  -webkit-mask: var(--arte-linha) left center / contain no-repeat;
+  mask: var(--arte-linha) left center / contain no-repeat;
+}
+.nd-lockup > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (min-width: 901px) { body.lt-recolhida .lt-marca .nd-lockup { display: none; } }
+
+.nd-lockup-studio {
+  --largura-assinatura: 11.3864rem;
+  --proporcao-linha: 2004 / 264;
+  --arte-linha: url(studio-linha-fundo-claro.svg);
+}
+@container assinatura (width < 11.3844rem) {
+  .nd-lockup-studio::before {
+    max-width: 9rem;
+    aspect-ratio: 4.95;
+    -webkit-mask-image: url(studio-coluna-fundo-claro.svg);
+    mask-image: url(studio-coluna-fundo-claro.svg);
+  }
+}
+
+.nd-lockup-soma {
+  --largura-assinatura: 11.2557rem;
+  --proporcao-linha: 1981 / 264;
+  --arte-linha: url(soma-linha-fundo-claro.svg);
+}
+@container assinatura (width < 11.2537rem) {
+  .nd-lockup-soma::before {
+    max-width: 9rem;
+    aspect-ratio: 4.95;
+    -webkit-mask-image: url(soma-coluna-fundo-claro.svg);
+    mask-image: url(soma-coluna-fundo-claro.svg);
+  }
+}
+
+.nd-lockup-broadcaster {
+  --largura-assinatura: 13.8409rem;
+  --proporcao-linha: 2436 / 264;
+  --arte-linha: url(broadcaster-linha-fundo-claro.svg);
+}
+@container assinatura (width < 13.8389rem) {
+  .nd-lockup-broadcaster::before {
+    max-width: 9rem;
+    aspect-ratio: 4.95;
+    -webkit-mask-image: url(broadcaster-coluna-fundo-claro.svg);
+    mask-image: url(broadcaster-coluna-fundo-claro.svg);
+  }
+}

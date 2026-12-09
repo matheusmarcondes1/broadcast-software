@@ -35,7 +35,7 @@ export function Conexao() {
   return (
     <div className="flex min-h-dvh flex-col">
       <header className="vidro sticky top-0 z-30 flex h-16 shrink-0 items-center gap-4 px-5">
-        <span className="nd-signature"><span className="nd-brand-name">NeuroDynamics </span>Broadcaster</span>
+        <span className="nd-lockup nd-lockup-broadcaster"><span>NeuroDynamics Broadcaster</span></span>
         <div className="min-w-0">
 
           <div className="truncate text-xs text-nevoa">App do computador{d?.version ? `, versão ${d.version}` : ""}</div>

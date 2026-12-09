@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { IdCard } from "lucide-react";
 import { cmd } from "@/lib/link";
 import { Toaster } from "@/ui/toaster";
@@ -12,11 +12,18 @@ import { Painel, TILE } from "./Painel";
 import { Telas } from "./Telas";
 import { Topo } from "./Topo";
 
-/*
- * O estúdio do computador: tudo o que o controle faz e mais (as cenas no
- * mapa do gimbal, movimentos, as duas imagens, o áudio com sugestões, a
- * live, quem está conectado). Três colunas de widgets, sem abas.
- */
+const areas = {
+  direcao: "Direção",
+  transmissao: "Transmissão",
+  equipamento: "Equipamento",
+} as const;
+type Area = keyof typeof areas;
+
+function areaDoEndereco(): Area {
+  const nome = location.hash.slice(1);
+  return Object.hasOwn(areas, nome) ? nome as Area : "direcao";
+}
+
 const K_PREVIA = "nd.previa";
 
 export function Estudio() {
@@ -25,35 +32,60 @@ export function Estudio() {
   });
   useEffect(() => localStorage.setItem(K_PREVIA, JSON.stringify(previa)), [previa]);
   useAtalhos();
+  const [area, setArea] = useState(areaDoEndereco);
+  const titulo = useRef<HTMLHeadingElement>(null);
+  const anterior = useRef(area);
+  useEffect(() => {
+    const mudou = () => setArea(areaDoEndereco());
+    window.addEventListener("hashchange", mudou);
+    return () => window.removeEventListener("hashchange", mudou);
+  }, []);
+  useEffect(() => {
+    document.title = areas[area] + " · Broadcaster";
+    if (anterior.current !== area) {
+      titulo.current?.focus({ preventScroll: true });
+      window.scrollTo(0, 0);
+      anterior.current = area;
+    }
+  }, [area]);
 
   return (
     <div className="flex min-h-dvh flex-col bg-black">
+      <a className="estudio-salto" href="#main" onClick={e => { e.preventDefault(); titulo.current?.focus(); }}>Pular para o conteúdo</a>
       <Topo />
-      <main className="mx-auto grid w-full max-w-[2200px] flex-1 grid-cols-1 gap-3 p-3 lg:grid-cols-2 2xl:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)_minmax(0,1fr)]">
-        <div className="flex min-w-0 flex-col gap-3">
-          <Imagem previa={previa} setPrevia={setPrevia} />
-          <Telas />
-        </div>
-        <div className="flex min-w-0 flex-col gap-3">
-          <Cenas />
-          <Manual />
-          <Movimentos />
-          <Painel title="Tarja de nome" icon={<IdCard />} tile={TILE.visual}><TarjaEditor compact /></Painel>
-        </div>
-        <div className="flex min-w-0 flex-col gap-3 lg:col-span-2 lg:grid lg:grid-cols-2 lg:items-start 2xl:col-span-1 2xl:flex">
-          <Audio />
-          <Live />
-          <Pessoas />
-          <Computador />
-          <Galeria />
-          <Celular />
+      <main id="main" className="estudio-mesa">
+        <nav className="estudio-areas" aria-label="Áreas do estúdio">
+          {(Object.keys(areas) as Area[]).map(id => (
+            <a key={id} href={`#${id}`} aria-current={area === id ? "page" : undefined}>{areas[id]}</a>
+          ))}
+        </nav>
+        <h1 ref={titulo} tabIndex={-1}>{areas[area]}</h1>
+        <div className="estudio-grade" data-area={area}>
+          <div className="estudio-monitor"><Imagem previa={previa} setPrevia={setPrevia} /></div>
+          <div className="estudio-paineis" hidden={area !== "direcao"}>
+            <Cenas />
+            <Telas />
+            <Manual />
+            <Movimentos />
+            <Painel title="Tarja de nome" icon={<IdCard />} tile={TILE.visual}><TarjaEditor compact /></Painel>
+          </div>
+          <div className="estudio-paineis" hidden={area !== "transmissao"}>
+            <Audio />
+            <Live />
+          </div>
+          <div className="estudio-paineis" hidden={area !== "equipamento"}>
+            <Celular />
+            <Pessoas />
+            <Computador />
+            <Galeria />
+          </div>
         </div>
       </main>
       <footer className="nd-network" aria-label="NeuroDynamics">
         <a href="https://neurodynamics.dev">NeuroDynamics</a>
         <a href="https://selecao.neurodynamics.dev">Processo seletivo</a>
-        <a href="https://brand.neurodynamics.dev">Manual da marca</a>
-        <a href="https://membro.neurodynamics.dev">Portal do Membro</a>
+        <a href="https://brand.neurodynamics.dev">Brand</a>
+        <a href="https://membro.neurodynamics.dev">SOMA</a>
         <a href="mailto:hello@neurodynamics.dev">hello@neurodynamics.dev</a>
       </footer>
       <Toaster position="bottom-right" />

@@ -101,7 +101,7 @@ function Fundo({ children, className }: { children: ReactNode; className?: strin
 function Aviso({ titulo, texto, children }: { titulo: string; texto: string; children?: ReactNode }) {
   return (
     <div className="flex flex-col items-start gap-3">
-      <span className="nd-signature"><span className="nd-brand-name">NeuroDynamics </span>Broadcaster</span>
+      <span className="nd-lockup nd-lockup-broadcaster"><span>NeuroDynamics Broadcaster</span></span>
       <h1 className="text-2xl">{titulo}</h1>
       <p className="text-nevoa">{texto}</p>
       <div className="mt-3">{children}</div>
@@ -132,7 +132,7 @@ function EntrarPin({ aparelho, erroInicial, onOk }: { aparelho: string; erroInic
     <Fundo>
       <form onSubmit={go} className="flex flex-col gap-5" noValidate>
         <div>
-          <span className="nd-signature"><span className="nd-brand-name">NeuroDynamics </span>Broadcaster</span>
+          <span className="nd-lockup nd-lockup-broadcaster"><span>NeuroDynamics Broadcaster</span></span>
           <h1 className="text-3xl">Entrar no controle</h1>
           <p className="mt-2 text-nevoa">
             Digite o PIN que aparece no celular que grava{aparelho ? ` (${aparelho})` : ""}, ou leia o QR dele com a câmera.

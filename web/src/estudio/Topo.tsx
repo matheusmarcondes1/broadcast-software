@@ -17,7 +17,7 @@ export function Topo() {
   const online = status === "online" && !!s;
   return (
     <header className="vidro sticky top-0 z-30 flex min-h-16 shrink-0 flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2 sm:px-5">
-      <span className="nd-signature"><span className="nd-brand-name">NeuroDynamics </span>Broadcaster</span>
+      <span className="nd-lockup nd-lockup-broadcaster"><span>NeuroDynamics Broadcaster</span></span>
       <div className="min-w-0">
         <div className="flex items-center gap-2 font-display text-base font-semibold">
           {online ? <Wifi className="size-4 text-cortex-medium" aria-label="Conectado" /> : <WifiOff className="pulsa size-4 text-warn" aria-label="Sem conexão" />}
