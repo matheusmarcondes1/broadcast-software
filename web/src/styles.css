@@ -1,5 +1,5 @@
 /* Hallmark · shape: app screen · genre: atmospheric · theme: custom (NeuroDynamics, brand-locked)
- * paper: oklch(0 0 0) · accent: oklch(0.86 0.2 117) · display: Archivo · body: Instrument Sans
+ * paper: oklch(0 0 0) · accent: oklch(0.86 0.2 117) · display: Archivo · body: NRO Serif
  * nav: status bar over the program monitor, widget pager below, dock at the thumb · signature: the program monitor, live, pinned under the status bar · states: loading/empty/error/full per region
  * axes: void/grotesk/synapse · posture: operator console · contrast: pass · v2.0.0 */
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R3 V4 · weakest: R, the brand families tint one icon tile per widget, flat, never a gradient */
@@ -82,7 +82,7 @@
 
   /* tipo: escala 1,2 sobre 16px (inputs a 16px: o iPhone não dá zoom) */
   --nd-font-display: "Archivo Variable", "Archivo", -apple-system, "Segoe UI", Arial, sans-serif;
-  --nd-font-body: "Instrument Sans Variable", "Instrument Sans", -apple-system, "Segoe UI", Arial, sans-serif;
+  --nd-font-body: "NRO Serif", Georgia, serif;
   --nd-text-xs: 0.75rem;
   --nd-text-sm: 0.875rem;
   --nd-text-md: 1rem;

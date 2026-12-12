@@ -1,3 +1,4 @@
+@font-face { font-family: "NRO Serif"; src: url(nro-serif.woff2) format("woff2"); font-style: normal; font-weight: 400 700; font-display: swap; }
 @font-face { font-family: "NRO Letra"; src:url(nro-letra.woff2) format("woff2"); font-weight:400; font-display:swap; }
 /* Papéis do institucional. A assinatura acompanha a cor da superfície. */
 :root {
@@ -7,7 +8,7 @@
   --nd-identity-line: #424944;
   --nd-accent: #cedc00;
   --nd-display: var(--fd, Archivo, sans-serif);
-  --nd-body: var(--f, "Instrument Sans", sans-serif);
+  --nd-body: var(--f, "NRO Serif", Georgia, serif);
   --nd-platform: "NRO Letra", var(--nd-body);
   --nd-radius-surface: 4px;
   --nd-gap: .625rem;

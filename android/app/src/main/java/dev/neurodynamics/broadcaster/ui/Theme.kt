@@ -48,10 +48,10 @@ object Nd {
 @OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
 private fun archivo(w: Int) = Font(R.font.archivo, FontWeight(w), variationSettings = FontVariation.Settings(FontVariation.weight(w)))
 @OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
-private fun instrument(w: Int) = Font(R.font.instrument_sans, FontWeight(w), variationSettings = FontVariation.Settings(FontVariation.weight(w)))
+private fun nroSerif(w: Int) = Font(R.font.nro_serif, FontWeight(w), variationSettings = FontVariation.Settings(FontVariation.weight(w)))
 
 val Display = FontFamily(archivo(400), archivo(500), archivo(600), archivo(700))
-val Body = FontFamily(instrument(400), instrument(500), instrument(600))
+val Body = FontFamily(nroSerif(400), nroSerif(500), nroSerif(600), nroSerif(700))
 
 private val typography = Typography(
     displaySmall = TextStyle(fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 34.sp, letterSpacing = (-0.6).sp),
