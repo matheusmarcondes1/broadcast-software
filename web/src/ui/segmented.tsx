@@ -22,7 +22,7 @@ export function Segmented<T extends string>({ value, onChange, options, classNam
         <ToggleGroup.Item
           key={o.value}
           value={o.value}
-          className="inline-flex h-9 min-w-0 items-center justify-center gap-1.5 rounded-[8px] px-2 text-sm font-medium text-nevoa outline-none transition-colors duration-[var(--dur-micro)] hover:text-ink data-[state=on]:bg-painel-2 data-[state=on]:text-ink data-[state=on]:shadow-[inset_0_1px_0_var(--nd-veil-2),0_1px_6px_var(--nd-shadow)] [&_svg]:size-4"
+          className="inline-flex h-9 min-w-0 items-center justify-center gap-1.5 rounded-sm px-2 text-sm font-medium text-nevoa outline-none transition-colors duration-[var(--dur-micro)] hover:text-ink data-[state=on]:bg-painel-2 data-[state=on]:text-ink data-[state=on]:shadow-[inset_0_1px_0_var(--nd-veil-2),0_1px_6px_var(--nd-shadow)] [&_svg]:size-4"
         >
           {o.icon}
           <span className="truncate">{o.label}</span>

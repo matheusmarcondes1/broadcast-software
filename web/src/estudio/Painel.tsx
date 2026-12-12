@@ -14,7 +14,7 @@ export function Painel({ title, icon, tile, actions, children, className, id }: 
   return (
     <section id={id} aria-label={title} className={cn("painel flex min-w-0 flex-col gap-3 p-4", className)}>
       <header className="flex min-h-9 items-center gap-2.5">
-        <span className={cn("grid size-7 shrink-0 place-items-center rounded-[7px] [&_svg]:size-4", tile)} aria-hidden>{icon}</span>
+        <span className={cn("grid size-7 shrink-0 place-items-center rounded-sm [&_svg]:size-4", tile)} aria-hidden>{icon}</span>
         <h2 className="min-w-0 flex-1 truncate text-base">{title}</h2>
         {actions ? <div className="flex shrink-0 items-center gap-1.5">{actions}</div> : null}
       </header>

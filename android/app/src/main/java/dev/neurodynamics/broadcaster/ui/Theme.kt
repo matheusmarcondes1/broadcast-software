@@ -10,6 +10,8 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.neurodynamics.broadcaster.R
 
@@ -18,6 +20,7 @@ import dev.neurodynamics.broadcaster.R
  * de verdade: na tela AMOLED do Note10+, pixel preto é pixel apagado.
  */
 object Nd {
+    val SurfaceShape = RoundedCornerShape(4.dp)
     val Black = Color(0xFF000000)
     val Void = Color(0xFF050807)
     val Painel = Color(0xFF0B1210)

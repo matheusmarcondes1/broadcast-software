@@ -33,7 +33,6 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BatteryAlert
@@ -264,11 +263,11 @@ private fun Acordado(s: EngineState, engine: Engine, preview: Boolean, onTouch: 
                 if (preview) Preview(engine, s.video.orientation == "vertical", Modifier.widthIn(max = if (wide) 420.dp else 320.dp))
                 else if (url != null) {
                     val img = remember(url) { qr(url, 480) }
-                    Box(Modifier.size(if (wide) 200.dp else 220.dp).clip(RoundedCornerShape(18.dp)).background(Color.White).padding(10.dp)) {
+                    Box(Modifier.size(if (wide) 200.dp else 220.dp).clip(Nd.SurfaceShape).background(Color.White).padding(10.dp)) {
                         Image(img, "QR do controle", Modifier.fillMaxSize())
                     }
                 } else {
-                    Box(Modifier.size(200.dp).glass(18.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(200.dp).glass(), contentAlignment = Alignment.Center) {
                         Text("Sem Wi-Fi", color = Nd.WarnTx, style = MaterialTheme.typography.titleMedium)
                     }
                 }
@@ -313,7 +312,7 @@ private fun Acordado(s: EngineState, engine: Engine, preview: Boolean, onTouch: 
 /** A imagem que está saindo, para conferir o enquadramento (desliga sozinha). */
 @Composable
 private fun Preview(engine: Engine, vertical: Boolean, modifier: Modifier) {
-    Box(modifier.fillMaxWidth().aspectRatio(if (vertical) 9f / 16f else 16f / 9f).clip(RoundedCornerShape(18.dp)).background(Nd.Void)) {
+    Box(modifier.fillMaxWidth().aspectRatio(if (vertical) 9f / 16f else 16f / 9f).clip(Nd.SurfaceShape).background(Nd.Void)) {
         AndroidView(factory = { ctx ->
             SurfaceView(ctx).apply {
                 holder.addCallback(object : SurfaceHolder.Callback {

@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -81,7 +80,7 @@ fun Ajustes(engine: Engine, activity: MainActivity, onConta: () -> Unit, onClose
             }
             val found = g?.found.orEmpty().filter { it != g?.name }
             if (found.isNotEmpty() && g?.state != "pronto") FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                found.forEach { name -> OutlinedButton(onClick = { engine.om7.connect(name) }, shape = RoundedCornerShape(10.dp), border = BorderStroke(1.dp, Nd.Line2)) { Text(name, color = Nd.Ink) } }
+                found.forEach { name -> OutlinedButton(onClick = { engine.om7.connect(name) }, shape = Nd.SurfaceShape, border = BorderStroke(1.dp, Nd.Line2)) { Text(name, color = Nd.Ink) } }
             }
             g?.error?.let { Text(it, color = Nd.WarnTx, style = MaterialTheme.typography.bodySmall) }
 
@@ -110,7 +109,7 @@ fun Ajustes(engine: Engine, activity: MainActivity, onConta: () -> Unit, onClose
             Spacer(Modifier.height(20.dp))
             OutlinedButton(
                 onClick = { if (st?.record?.active == true || st?.live?.state == "ao_vivo") encerrar = true else { BroadcastService.stop(activity); activity.finishAndRemoveTask() } },
-                modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, Nd.Bad.copy(alpha = 0.5f)),
+                modifier = Modifier.fillMaxWidth().height(50.dp), shape = Nd.SurfaceShape, border = BorderStroke(1.dp, Nd.Bad.copy(alpha = 0.5f)),
             ) { Text("Encerrar o Broadcaster", color = Nd.BadTx) }
             Text("Versão ${BuildConfig.VERSION_NAME}", color = Nd.Grafite, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 16.dp))
         }

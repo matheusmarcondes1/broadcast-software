@@ -66,7 +66,7 @@ export function Controle() {
                   onClick={() => go(i)}
                   className={cn("flex h-11 items-center justify-center gap-1.5 rounded-sm text-sm font-medium outline-none transition-colors duration-[var(--dur-micro)]", on ? "bg-painel-2 text-ink shadow-[inset_0_-2px_0_var(--nd-synapse)]" : "text-nevoa")}
                 >
-                  <span className={cn("grid size-6 place-items-center rounded-[6px]", p.tile)}><p.icon className="size-3.5" aria-hidden /></span>
+                  <span className={cn("grid size-6 place-items-center rounded-sm", p.tile)}><p.icon className="size-3.5" aria-hidden /></span>
                   {p.label}
                 </button>
               );

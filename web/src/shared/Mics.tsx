@@ -66,7 +66,7 @@ export function MicCard({ m, coverMuted, full }: { m: MicState; coverMuted?: boo
           {m.muted ? <MicOff className="size-5" /> : <Mic className="size-5" />}
         </button>
       </div>
-      <Meter id={m.id} muted={m.muted || off} />
+      <Meter id={m.id} label={m.label} muted={m.muted || off} />
       <div className="flex items-center gap-3">
         <span className="w-12 shrink-0 text-sm text-nevoa">Ganho</span>
         <Slider

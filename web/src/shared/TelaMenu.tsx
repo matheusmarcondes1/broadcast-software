@@ -40,7 +40,7 @@ export function TelaMenu({ className }: { className?: string }) {
           <MenuLabel>Cobre a câmera com</MenuLabel>
           {TELAS.map((t) => (
             <MenuItem key={t.kind} onSelect={() => show(t.kind)} className="py-1.5">
-              <TelaThumb kind={t.kind} w={240} lang={lang} vertical={false} className={cn("w-[72px] shrink-0 rounded-[6px]", vertical && "w-[40px] aspect-[9/16]")} />
+              <TelaThumb kind={t.kind} w={240} lang={lang} vertical={false} className={cn("w-[72px] shrink-0 rounded-sm", vertical && "w-[40px] aspect-[9/16]")} />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-ink">{t.label}</span>
                 <span className="block truncate text-xs text-nevoa">{t.text}</span>
@@ -55,7 +55,7 @@ export function TelaMenu({ className }: { className?: string }) {
             onSelect={(e) => e.preventDefault()}
             className="flex min-h-11 cursor-pointer items-center gap-3 rounded-sm px-2.5 text-sm outline-none data-[highlighted]:bg-veil-2"
           >
-            <span className={cn("grid size-5 place-items-center rounded-[5px] shadow-[inset_0_0_0_1.5px_var(--nd-line-2)]", sting && "bg-synapse text-cortex shadow-none")}>{sting ? <Check className="size-3.5" /> : null}</span>
+            <span className={cn("grid size-5 place-items-center rounded-sm shadow-[inset_0_0_0_1.5px_var(--nd-line-2)]", sting && "bg-synapse text-cortex shadow-none")}>{sting ? <Check className="size-3.5" /> : null}</span>
             Entrar e sair com a vinheta
           </Dropdown.CheckboxItem>
         </MenuContent>

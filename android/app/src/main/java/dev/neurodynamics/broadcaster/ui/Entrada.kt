@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -99,7 +98,7 @@ fun Entrada(engine: Engine, onDone: () -> Unit) {
             Text("Este celular grava. O controle e o estúdio fazem o resto.",
                 style = MaterialTheme.typography.bodyLarge, color = Nd.Nevoa, modifier = Modifier.widthIn(max = 320.dp))
             Spacer(Modifier.height(36.dp))
-            Column(Modifier.widthIn(max = 420.dp).fillMaxWidth().glass(24.dp).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.widthIn(max = 420.dp).fillMaxWidth().glass().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(conta?.let { "Conectado como ${it.nome}" } ?: "Entre com a conta do SOMA", style = MaterialTheme.typography.titleMedium, color = Nd.Ink)
                 val fieldColors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = Nd.Synapse, unfocusedBorderColor = Nd.Line2, cursorColor = Nd.Synapse,
@@ -108,10 +107,10 @@ fun Entrada(engine: Engine, onDone: () -> Unit) {
                 )
                 if (conta == null) {
                     OutlinedTextField(email, { email = it }, label = { Text("E-mail") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp), colors = fieldColors,
+                        shape = Nd.SurfaceShape, colors = fieldColors,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next))
                     OutlinedTextField(senha, { senha = it }, label = { Text("Senha") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp), colors = fieldColors,
+                        shape = Nd.SurfaceShape, colors = fieldColors,
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
                         keyboardActions = KeyboardActions(onGo = { entrar() }))
@@ -120,7 +119,7 @@ fun Entrada(engine: Engine, onDone: () -> Unit) {
                         onClick = ::entrar,
                         enabled = !busy && email.isNotBlank() && senha.isNotBlank(),
                         modifier = Modifier.fillMaxWidth().height(52.dp),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = Nd.SurfaceShape,
                         colors = ButtonDefaults.buttonColors(containerColor = Nd.Synapse, contentColor = Nd.CortexDark,
                             disabledContainerColor = Color(0x14FFFFFF), disabledContentColor = Nd.Nevoa),
                     ) { Text(if (busy) "Entrando…" else "Entrar", style = MaterialTheme.typography.labelLarge) }
@@ -129,7 +128,7 @@ fun Entrada(engine: Engine, onDone: () -> Unit) {
                     Button(
                         onClick = onDone,
                         modifier = Modifier.fillMaxWidth().height(52.dp),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = Nd.SurfaceShape,
                         colors = ButtonDefaults.buttonColors(containerColor = Nd.Synapse, contentColor = Nd.CortexDark),
                     ) { Text("Continuar", style = MaterialTheme.typography.labelLarge) }
                     TextButton(onClick = { engine.soma.sair(); conta = null; email = ""; engine.markDirty() }, modifier = Modifier.fillMaxWidth()) {

@@ -29,7 +29,7 @@ export function Fundos({ onRemove }: { onRemove?: (b: Background) => void }) {
               </span>
             </button>
             {onRemove && b.kind === "imagem" ? (
-              <button type="button" className="absolute top-1 right-1 rounded-[6px] bg-scrim px-2 py-1 text-xs text-ink outline-none" onClick={() => onRemove(b)}>Apagar</button>
+              <button type="button" className="absolute top-1 right-1 rounded-sm bg-scrim px-2 py-1 text-xs text-ink outline-none" onClick={() => onRemove(b)}>Apagar</button>
             ) : null}
           </div>
         );

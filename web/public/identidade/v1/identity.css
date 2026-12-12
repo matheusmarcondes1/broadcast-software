@@ -9,6 +9,7 @@
   --nd-display: var(--fd, Archivo, sans-serif);
   --nd-body: var(--f, "Instrument Sans", sans-serif);
   --nd-platform: "NRO Letra", var(--nd-body);
+  --nd-radius-surface: 4px;
   --nd-gap: .625rem;
 }
 .nd-signature {
@@ -42,7 +43,7 @@
   min-height: 44px;
   padding: .625rem 1rem;
   border: 1px solid var(--nd-identity-line);
-  border-radius: .375rem;
+  border-radius: var(--nd-radius-surface);
   font: inherit;
 }
 .nd-action { color: var(--nd-night); background: var(--nd-paper); cursor: pointer; }

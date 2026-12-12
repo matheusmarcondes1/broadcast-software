@@ -125,7 +125,7 @@ export function Galeria() {
           <ul className="flex flex-col gap-1.5">
             {list.slice(0, 12).map((m) => (
               <li key={`${m.kind}${m.id}`} className="flex items-center gap-3 rounded-sm bg-veil p-1.5 pr-2 shadow-[inset_0_0_0_1px_var(--nd-line)]">
-                <Thumb src={api(`/api/gallery/${m.kind}/${m.id}/thumb.jpg`)} alt="" className="w-20 shrink-0 rounded-[6px]" />
+                <Thumb src={api(`/api/gallery/${m.kind}/${m.id}/thumb.jpg`)} alt="" className="w-20 shrink-0 rounded-sm" />
                 <div className="min-w-0 flex-1 text-sm">
                   <div className="flex items-center gap-1.5 truncate">{m.kind === "foto" ? <ImageIcon className="size-4 shrink-0 text-nevoa" aria-hidden /> : <Film className="size-4 shrink-0 text-nevoa" aria-hidden />}<span className="truncate">{m.name}</span></div>
                   <div className="text-xs text-nevoa">{tamanho(m.bytes)}{m.durationMs ? `, ${tempo(m.durationMs / 1000)}` : ""}, {new Date(m.dateMs).toLocaleString("pt-BR", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}</div>

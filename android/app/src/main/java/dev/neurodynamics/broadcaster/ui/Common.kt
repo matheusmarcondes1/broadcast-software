@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -24,7 +23,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
@@ -35,8 +33,8 @@ import com.google.zxing.qrcode.QRCodeWriter
  * uma borda que acende em cima (a luz vem de cima). Sem blur: no celular
  * que já está gravando em 4K, blur em tempo real só esquenta.
  */
-fun Modifier.glass(radius: Dp = 22.dp, tint: Color = Nd.Glass): Modifier {
-    val shape = RoundedCornerShape(radius)
+fun Modifier.glass(tint: Color = Nd.Glass): Modifier {
+    val shape = Nd.SurfaceShape
     return this
         .clip(shape)
         .background(Brush.verticalGradient(listOf(tint.copy(alpha = tint.alpha * 1.6f), tint.copy(alpha = tint.alpha * 0.5f))))
@@ -53,11 +51,11 @@ fun GlassButton(
     filled: Color? = null,
     onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(18.dp)
+    val shape = Nd.SurfaceShape
     Column(
         modifier
             .clip(shape)
-            .then(if (filled != null) Modifier.background(filled) else Modifier.glass(18.dp))
+            .then(if (filled != null) Modifier.background(filled) else Modifier.glass())
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -88,12 +86,12 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) {
 /** Um seletor de duas a quatro opções, em vidro. */
 @Composable
 fun Segmented(options: List<Pair<String, String>>, selected: String, onSelect: (String) -> Unit) {
-    Row(Modifier.glass(12.dp).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+    Row(Modifier.glass().padding(3.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         options.forEach { (value, label) ->
             val on = value == selected
             Box(
                 Modifier
-                    .clip(RoundedCornerShape(9.dp))
+                    .clip(Nd.SurfaceShape)
                     .background(if (on) Nd.Synapse else Color.Transparent)
                     .clickable(role = Role.RadioButton) { onSelect(value) }
                     .padding(horizontal = 14.dp, vertical = 8.dp),
