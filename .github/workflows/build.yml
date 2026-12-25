@@ -53,17 +53,16 @@ jobs:
             echo "SIGNING_NOTE=Assinado com uma chave de depuração temporária: não instala por cima de outro build. Configure BROADCASTER_KEYSTORE_BASE64 nos segredos do repositório." >> "$GITHUB_ENV"
             echo "::warning::Sem BROADCASTER_KEYSTORE_BASE64: APK com chave de depuração temporária"
           fi
-      - name: Testes de unidade
-        working-directory: android
-        run: ./gradlew --no-daemon :app:testDebugUnitTest
-      - name: APK
+      # Os testes rodam na variante release, a mesma do APK, e na mesma chamada do
+      # Gradle: o Kotlin compila uma vez só (antes, uma para debug e outra para release).
+      - name: Testes de unidade e APK
         working-directory: android
         env:
           BROADCASTER_KEYSTORE_PASSWORD: ${{ secrets.BROADCASTER_KEYSTORE_PASSWORD }}
           BROADCASTER_KEY_ALIAS: ${{ secrets.BROADCASTER_KEY_ALIAS }}
           BROADCASTER_KEY_PASSWORD: ${{ secrets.BROADCASTER_KEY_PASSWORD }}
         run: |
-          ./gradlew --no-daemon :app:assembleRelease
+          ./gradlew --no-daemon :app:testReleaseUnitTest :app:assembleRelease
           # confere que a interface web entrou no APK
           unzip -l app/build/outputs/apk/release/app-release.apk | grep -E "assets/(controle|estudio)\.html"
           mkdir -p ../out
@@ -84,6 +83,7 @@ jobs:
             out/assinatura.txt
           if-no-files-found: error
           retention-days: 30
+          compression-level: 0
 
   desktop-test:
     name: Testes do desktop
@@ -109,6 +109,13 @@ jobs:
           ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
       - working-directory: desktop
         run: npm test
+      # A mesma página vai para o instalador: o job do Windows não a constrói de novo.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pagina-de-conexao
+          path: desktop/renderer
+          if-no-files-found: error
+          retention-days: 1
 
   windows:
     name: Instalador (Windows)
@@ -120,18 +127,15 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: |
-            desktop/package-lock.json
-            web/package-lock.json
+          cache-dependency-path: desktop/package-lock.json
       - uses: actions/download-artifact@v4
         with:
           name: Broadcaster-APK
           path: desktop/vendor/apk
-      - name: Página de conexão (web)
-        working-directory: web
-        run: |
-          npm ci
-          npm run build:desktop
+      - uses: actions/download-artifact@v4
+        with:
+          name: pagina-de-conexao
+          path: desktop/renderer
       - working-directory: desktop
         run: npm ci
       - name: Versão
@@ -142,12 +146,17 @@ jobs:
         run: npm run dist:win
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          # Compressão rápida nas pré-releases de cada envio; máxima só nas tags v*.
+          # Medido no windows-latest: 42 s contra mais de 3 min, com o instalador
+          # 8% maior e o portátil 22% maior.
+          ELECTRON_BUILDER_COMPRESSION_LEVEL: ${{ github.ref_type == 'tag' && '9' || '1' }}
       - uses: actions/upload-artifact@v4
         with:
           name: Broadcaster-Desktop-Windows
           path: desktop/release/*.exe
           if-no-files-found: error
           retention-days: 30
+          compression-level: 0
 
   prerelease:
     name: Pré-release
