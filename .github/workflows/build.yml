@@ -1,9 +1,8 @@
-name: Build
+name: Medir build
 
 on:
   push:
-    branches: [main, 'claude/**']
-    tags: ['v*']
+    branches: ['ci/medir-build']
   workflow_dispatch:
 
 permissions:
@@ -158,27 +157,3 @@ jobs:
           retention-days: 30
           compression-level: 0
 
-  prerelease:
-    name: Pré-release
-    needs: [android, windows]
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          path: dist
-          merge-multiple: true
-          pattern: Broadcaster-*
-      - name: Publicar
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: v0.1.${{ github.run_number }}
-        run: |
-          ls -la dist
-          NOTE="$(cat dist/assinatura.txt 2>/dev/null || true)"
-          gh release create "$TAG" dist/*.apk dist/*.exe \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
-            --title "Broadcaster 0.1.${{ github.run_number }}" \
-            --notes "Build automático de ${GITHUB_REF_NAME} (${GITHUB_SHA::7}). APK para o celular e instalador do desktop para Windows. ${NOTE}"
