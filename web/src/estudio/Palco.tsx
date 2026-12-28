@@ -2,7 +2,7 @@ import { useEngine } from "@/lib/link";
 import type { ViewState } from "@/lib/types";
 import { Monitor, RecorteNoAr } from "@/shared/Monitor";
 import { PorCima } from "@/shared/Tarja";
-import { telaInfo } from "@/shared/telas";
+import { telaInfo } from "@/shared/listaDeTelas";
 import { usePrevia } from "./previa";
 
 /** O programa. A moldura acende em Impulso quando o que se vê está sendo gravado ou transmitido. */

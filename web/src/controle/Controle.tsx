@@ -11,7 +11,7 @@ import { Medidor } from "@/shared/Medidor";
 import { Monitor } from "@/shared/Monitor";
 import { EstiloTarja, ListaTarjas, NovaTarja, PorCima } from "@/shared/Tarja";
 import { Fundos, Telas, Vinheta } from "@/shared/Telas";
-import { telaInfo } from "@/shared/telas";
+import { telaInfo } from "@/shared/listaDeTelas";
 import { Transporte } from "@/shared/Transporte";
 import { BotaoVitais, FolhaVitais } from "@/shared/Vitais";
 import { LinhaAjuste, LinhaChave } from "@/ui/controles";

@@ -4,7 +4,7 @@ import type { Background, CoverSettings } from "@/lib/types";
 import { BotaoIcone, Esqueleto } from "@/nro/blocos";
 import { Chave } from "@/ui/controles";
 import { MiniTela } from "./Miniatura";
-import { TELAS } from "./telas";
+import { TELAS } from "./listaDeTelas";
 
 /** Muda quando algo que aparece nas miniaturas muda: elas são pedidas de novo. */
 export const versaoDas = (c: CoverSettings) => { let h = 7; for (const x of JSON.stringify([c.background, c.texts, c.uploaded.length])) h = (h * 31 + x.charCodeAt(0)) | 0; return (h >>> 0).toString(36); };
