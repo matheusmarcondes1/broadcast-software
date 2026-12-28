@@ -151,6 +151,9 @@ export interface LiveState {
   hasKey: boolean;
   bitrateKbps: number;
   rtmpUrl: string;
+  /** o que já saiu, em bytes, e os quadros que a rede não levou: só do app 2.4 em diante */
+  bytes?: number;
+  dropped?: number;
 }
 
 export interface Person {

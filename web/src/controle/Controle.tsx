@@ -1,94 +1,79 @@
-import { useEffect, useRef, useState } from "react";
-import { AudioLines, Gamepad2, LayoutGrid, Palette } from "lucide-react";
-import { Sheet, SheetContent } from "@/ui/sheet";
-import { Toaster } from "@/ui/toaster";
-import { cn, toque } from "@/lib/utils";
-import { VitalsPanel } from "@/shared/Vitals";
-import { Ajustes } from "./Ajustes";
-import { Barra } from "./Barra";
-import { Doca } from "./Doca";
-import { Programa } from "./Programa";
-import { WAudio, WCenas, WManual, WVisual } from "./Widgets";
+import { useState } from "react";
+import { cmd, useEngine, useLink } from "@/lib/link";
+import { toque } from "@/lib/tela";
+import type { GimbalSettings } from "@/lib/types";
+import { BotaoIcone, Recorte } from "@/nro/blocos";
+import { Ic, type NomeIcone } from "@/nro/icones";
+import { ControleCamera } from "@/shared/Camera";
+import { Canais, Dicas, Ouvir, Saida } from "@/shared/Canais";
+import { Cenas } from "@/shared/Cenas";
+import { Medidor } from "@/shared/Medidor";
+import { Monitor } from "@/shared/Monitor";
+import { EstiloTarja, ListaTarjas, NovaTarja, PorCima } from "@/shared/Tarja";
+import { Fundos, Telas, Vinheta } from "@/shared/Telas";
+import { telaInfo } from "@/shared/listaDeTelas";
+import { Transporte } from "@/shared/Transporte";
+import { BotaoVitais, FolhaVitais } from "@/shared/Vitais";
+import { LinhaAjuste, LinhaChave } from "@/ui/controles";
+import { Ajustes, type AjusteK } from "./Ajustes";
 
 /*
- * O controle: uma tela só. A barra de status, a imagem que sai fixa no
- * topo, os quatro widgets lado a lado (arrastar para o lado ou tocar no
- * nome) e a doca com gravar, live e ajustes.
+ * O controle no celular. Em cima, o que se olha: a imagem que está saindo.
+ * Embaixo, o que se toca: gravar e transmitir logo abaixo dela e as quatro
+ * abas no polegar. Deitado, a imagem fica à esquerda e o resto à direita.
  */
-const PAGES = [
-  { id: "cenas", label: "Cenas", icon: LayoutGrid, tile: "bg-retina-dark text-retina-medium", Body: WCenas },
-  { id: "manual", label: "Manual", icon: Gamepad2, tile: "bg-ritmo-dark text-ritmo-medium", Body: WManual },
-  { id: "audio", label: "Áudio", icon: AudioLines, tile: "bg-ion-dark text-ion-medium", Body: WAudio },
-  { id: "visual", label: "Visual", icon: Palette, tile: "bg-iris-dark text-iris-medium", Body: WVisual },
-] as const;
+type Aba = "cenas" | "camera" | "audio" | "telas";
+const ABAS: { k: Aba; rotulo: string; n: NomeIcone }[] = [{ k: "cenas", rotulo: "Cenas", n: "grade" }, { k: "camera", rotulo: "Câmera", n: "manche" }, { k: "audio", rotulo: "Áudio", n: "microfone" }, { k: "telas", rotulo: "Telas", n: "claquete" }];
 
 export function Controle() {
-  const pager = useRef<HTMLDivElement>(null);
-  const [page, setPage] = useState(0);
-  const [vitals, setVitals] = useState(false);
-  const [ajustes, setAjustes] = useState(false);
-
-  useEffect(() => {
-    const el = pager.current!;
-    let raf = 0;
-    const on = () => {
-      cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(() => setPage(Math.round(el.scrollLeft / Math.max(1, el.clientWidth))));
-    };
-    el.addEventListener("scroll", on, { passive: true });
-    return () => el.removeEventListener("scroll", on);
-  }, []);
-
-  function go(i: number) {
-    toque(6);
-    const el = pager.current!;
-    el.scrollTo({ left: i * el.clientWidth, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-  }
-
+  const { status, state: s } = useLink();
+  const [aba, setAba] = useState<Aba>("cenas"), [vitais, setVitais] = useState(false), [ajustes, setAjustes] = useState<AjusteK | null>(null);
+  const [vinheta, setVinheta] = useState(false), [flash, setFlash] = useState(0);
+  const ligado = status === "online" && !!s, tela = s?.cover?.kind;
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-black">
-      <Barra onVitals={() => setVitals(true)} />
-      <div className="flex min-h-0 flex-1 flex-col deitado:flex-row">
-        <div className="shrink-0 deitado:flex deitado:w-1/2 deitado:items-center deitado:bg-black">
-          <Programa />
-        </div>
-        <div className="flex min-h-0 flex-1 flex-col">
-          <div role="tablist" aria-label="Widgets" className="grid shrink-0 grid-cols-4 gap-1 px-[max(8px,var(--safe-l))] pt-2 pb-1">
-            {PAGES.map((p, i) => {
-              const on = page === i;
-              return (
-                <button
-                  key={p.id}
-                  role="tab"
-                  type="button"
-                  aria-selected={on}
-                  aria-controls={`w-${p.id}`}
-                  onClick={() => go(i)}
-                  className={cn("flex h-11 items-center justify-center gap-1.5 rounded-sm text-sm font-medium outline-none transition-colors duration-[var(--dur-micro)]", on ? "bg-painel-2 text-ink shadow-[inset_0_-2px_0_var(--nd-synapse)]" : "text-nevoa")}
-                >
-                  <span className={cn("grid size-6 place-items-center rounded-[6px]", p.tile)}><p.icon className="size-3.5" aria-hidden /></span>
-                  {p.label}
-                </button>
-              );
-            })}
-          </div>
-          <div ref={pager} className="sem-barra flex min-h-0 flex-1 snap-x snap-mandatory overflow-x-auto overflow-y-hidden overscroll-x-contain">
-            {PAGES.map((p) => (
-              <section key={p.id} id={`w-${p.id}`} role="tabpanel" aria-label={p.label} className="rolar h-full w-full shrink-0 snap-start snap-always px-[max(12px,var(--safe-l))] pt-2 pb-6">
-                <p.Body />
-              </section>
-            ))}
-          </div>
-          <Doca onAjustes={() => setAjustes(true)} />
-        </div>
+    <div className="bc-controle" data-vertical={s?.video.orientation === "vertical" || undefined}>
+      <header className="bc-ctopo">
+        <span className="bc-celular" data-fora={!ligado || undefined} role="status"><Ic n={ligado ? "wifi" : "wifi-fora"} tam="p" /><b>{ligado ? s.device.name : status === "conectando" ? "Conectando" : "Sem conexão"}</b></span>
+        <BotaoVitais onAbrir={() => setVitais(true)} />
+        <BotaoIcone n="ajustes" rotulo="Ajustes" data-dica={undefined} onClick={() => setAjustes("inicio")} />
+      </header>
+      <div className="bc-cprog" data-ar={(ligado && (s.record.active || s.live.state === "ao_vivo")) || undefined}>
+        <Monitor rotulo="A imagem que está saindo" fps={8} tam={640}>{flash ? <i key={flash} className="bc-flash" /> : null}<PorCima vinheta={vinheta} tela={telaInfo(tela)?.label ?? tela} /></Monitor>
+        <Medidor id="saida0" mudo={!ligado || s.audio.masterMuted || s.audio.coverMuted} alto={9} />
       </div>
-      <Sheet open={vitals} onOpenChange={setVitals}>
-        <SheetContent title="Bateria e temperatura" description="Do celular que grava, nas últimas horas">
-          <VitalsPanel />
-        </SheetContent>
-      </Sheet>
-      <Ajustes open={ajustes} onOpenChange={setAjustes} />
-      <Toaster />
+      <Transporte ligado={ligado} onSemChave={() => setAjustes("transmissao")} onFoto={() => setFlash((f) => f + 1)} />
+      <main className="bc-cmeio" inert={!ligado} id="painel" role="tabpanel" aria-label={ABAS.find((a) => a.k === aba)!.rotulo} key={aba}>
+        {ligado && s.live.state === "erro" ? <p className="bc-alerta largo" data-tom="erro" role="status"><Ic n="alerta" tam="p" /><span>A transmissão caiu. {s.live.detail}</span></p> : null}
+        {ligado && s.vitals.reason && s.vitals.level !== "ok" ? <p className="bc-alerta largo" data-tom={s.vitals.level === "critico" ? "erro" : "atencao"} role="status"><Ic n="alerta" tam="p" /><span>{s.vitals.reason}</span></p> : null}
+        {aba === "cenas" ? <Cenas className="bc-grade-cenas" /> : aba === "camera" ? <AbaCamera /> : aba === "audio" ? <div className="bc-aba-audio"><Canais /><Saida /><Dicas /><Ouvir /></div> : <AbaTelas vinheta={vinheta} onVinheta={setVinheta} />}
+      </main>
+      <nav className="bc-abas" role="tablist" aria-label="Controle">
+        {ABAS.map((a) => <button key={a.k} type="button" role="tab" aria-selected={aba === a.k} aria-controls="painel" onClick={() => { toque(6); setAba(a.k); }}><Ic n={a.n} tam="g" />{a.rotulo}</button>)}
+      </nav>
+      <FolhaVitais aberta={vitais} onFechar={() => setVitais(false)} />
+      <Ajustes em={ajustes} onFechar={() => setAjustes(null)} />
+    </div>
+  );
+}
+
+function AbaCamera() {
+  const gs = useEngine((s) => s.gimbalSettings, null as GimbalSettings | null);
+  return (
+    <div className="bc-aba-camera">
+      <ControleCamera />
+      {gs ? <LinhaAjuste titulo="Velocidade" valor={`${Math.round(gs.speed * 100)}%`} key={gs.speed} min={0.15} max={1} step={0.05} defaultValue={[gs.speed]} onValueCommit={([speed]) => cmd("gimbal.settings", { gimbal: { ...gs, speed } })} /> : null}
+    </div>
+  );
+}
+
+function AbaTelas({ vinheta, onVinheta }: { vinheta: boolean; onVinheta: (v: boolean) => void }) {
+  const [que, setQue] = useState<"telas" | "tarja" | "fundo">("telas"), logo = useEngine((s) => s.covers.logoBug, false);
+  return (
+    <div className="bc-aba-telas">
+      <Recorte className="bc-recorte" rotulo="O que mostrar" atual={que} onMudar={setQue} itens={[{ k: "telas", rotulo: "Telas" }, { k: "tarja", rotulo: "Tarja" }, { k: "fundo", rotulo: "Fundo" }]} />
+      {que === "telas" ? <><Telas vinheta={vinheta} className="bc-grade-telas" /><Vinheta ligada={vinheta} onMudar={onVinheta} /></>
+        : que === "tarja" ? <><ListaTarjas onApagar /><NovaTarja /><EstiloTarja /></>
+        : <><Fundos /><LinhaChave titulo="Logo no canto" ligada={logo} onMudar={(on) => cmd("logo.bug", { on })} /></>}
     </div>
   );
 }

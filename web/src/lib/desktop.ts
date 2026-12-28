@@ -26,7 +26,11 @@ export interface PhoneSummary {
 
 export interface LogLine { t: number; msg: string; kind: "info" | "ok" | "aviso" | "erro" | string }
 
+/** O computador em si, medido pelo app (desktop/src/maquina.cjs). battery null: sem bateria. */
+export interface PcView { battery: number | null; charging: boolean; cpu: number; memUsed: number; memTotal: number; diskFree: number | null; diskTotal: number | null }
+
 export interface DesktopView {
+  pc?: PcView | null;
   adb: { available: boolean; devices: { serial: string; state: string; model?: string; usb?: boolean }[]; active: { serial: string; model?: string } | null; error: string | null };
   discovered: { ip: string; name: string; version?: string }[];
   link: { mode: "usb" | "rede"; base: string; name: string } | null;

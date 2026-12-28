@@ -1,0 +1,30 @@
+/* ---------------- a tarja aprovada (kit de transmissão da marca) ----------------
+ * a régua Synapse e duas linhas, sem caixa; o véu escuro por trás. Mesmas
+ * medidas do render do celular, em unidades do quadro (--q = 1% do menor lado). */
+:root {
+  --tarja-escuro: #1d1d1f;
+  --tarja-veu: rgb(5 8 7 / 0.78);
+  --tarja-veu-claro: rgb(232 237 235 / 0.82);
+  --tarja-sombra: rgb(0 0 0 / 0.35);
+}
+.tarja-quadro { position: relative; overflow: hidden; container-type: size; background: var(--preto); }
+.tarja-quadro { --q: 1cqmin; }
+.tarja { position: absolute; left: calc(var(--q) * 6); right: calc(var(--q) * 6); bottom: calc(var(--q) * 7); display: flex; pointer-events: none; }
+.tarja[data-pos="dir"] { justify-content: flex-end; }
+.tarja-veu { position: absolute; width: calc(var(--q) * 110); height: calc(var(--q) * 60); left: calc(var(--q) * -14); bottom: calc(var(--q) * -16); background: radial-gradient(closest-side, var(--tarja-veu), transparent); }
+.tarja[data-pos="dir"] .tarja-veu { left: auto; right: calc(var(--q) * -14); }
+.tarja[data-estilo="claro"] .tarja-veu { background: radial-gradient(closest-side, var(--tarja-veu-claro), transparent); }
+.tarja-painel { position: relative; display: flex; flex-direction: column; gap: calc(var(--q) * 1); padding: calc(var(--q) * 0.8) 0 calc(var(--q) * 0.8) calc(var(--q) * 3.6); max-width: min(78%, calc(var(--q) * 120)); }
+.tarja-regua { position: absolute; left: 0; top: 0; bottom: 0; width: calc(var(--q) * 0.5); background: var(--synapse); transform-origin: top; }
+.tarja-linha { overflow: hidden; padding-bottom: calc(var(--q) * 0.3); }
+.tarja-linha > span { display: block; }
+.tarja-nome { font-family: var(--f-titulo); font-weight: 700; font-size: calc(var(--q) * 6.4); letter-spacing: -0.03em; line-height: 1.02; color: var(--tinta); text-shadow: 0 calc(var(--q) * 0.2) calc(var(--q) * 2.4) var(--tarja-sombra); }
+.tarja-titulo { font-family: var(--f-titulo); font-weight: 400; font-size: calc(var(--q) * 2.9); line-height: 1.2; color: var(--tinta); }
+.tarja[data-estilo="claro"] .tarja-nome, .tarja[data-estilo="claro"] .tarja-titulo { color: var(--tarja-escuro); text-shadow: none; }
+.tarja[data-vivo] .tarja-veu { animation: bc-aparece 0.9s ease both; }
+.tarja[data-vivo] .tarja-regua { animation: tarja-regua 0.9s 0.1s var(--curva) both; }
+.tarja[data-vivo] .tarja-linha > span { animation: tarja-linha 0.8s var(--curva) both; }
+.tarja[data-vivo] .tarja-linha + .tarja-linha > span { animation-delay: 0.42s; }
+.tarja[data-vivo] .tarja-linha:first-of-type > span { animation-delay: 0.3s; }
+@keyframes tarja-regua { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@keyframes tarja-linha { from { transform: translateY(110%); opacity: 0; } to { transform: none; opacity: 1; } }

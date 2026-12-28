@@ -148,6 +148,10 @@ data class LiveState(
     val hasKey: Boolean = false,
     val bitrateKbps: Int = 8000,
     val rtmpUrl: String = "",
+    /** o que já saiu para o YouTube, em bytes: a mesa mede a taxa por aqui */
+    val bytes: Long = 0,
+    /** quadros que a rede não deu conta de levar */
+    val dropped: Long = 0,
 )
 
 /** Quem está conectado: controles (celulares) e o estúdio (computador). */

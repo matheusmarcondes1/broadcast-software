@@ -12,6 +12,7 @@ const { Discovery } = require("./src/discovery.cjs");
 const { Phone } = require("./src/phone.cjs");
 const { Obs } = require("./src/obs.cjs");
 const onedrive = require("./src/onedrive.cjs");
+const { Maquina } = require("./src/maquina.cjs");
 
 const LARK_VENDOR = 0x3547;
 const RENDERER_DIR = path.join(__dirname, "renderer");
@@ -415,6 +416,7 @@ app.whenReady().then(() => {
   adb.start();
   disco.start();
   pollPhone();
+  new Maquina({ pasta: () => cfg.mediaRoot, mudou: (pc) => { S.pc = pc; push(); } }).liga();
   pollObs();
   setTimeout(autoSync, 15000);
   tryNetwork();

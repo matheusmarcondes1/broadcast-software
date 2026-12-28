@@ -7,6 +7,7 @@ const path = require("node:path");
 const { parseDevices } = require("../src/adb.cjs");
 const { authString, phoneSourceSettings } = require("../src/obs.cjs");
 const onedrive = require("../src/onedrive.cjs");
+const { Maquina, lerWindows, lerMac, lerLinux, usoCpu } = require("../src/maquina.cjs");
 
 test("lê a lista do adb devices -l", () => {
   const out = "List of devices attached\nR58M12ABCDE            device usb:1-1 product:d2sxx model:SM_N975F device:d2s transport_id:3\n192.168.0.23:5555      unauthorized transport_id:4\n\n";
@@ -160,4 +161,28 @@ test("chave diferente vira o erro com código, e nunca desinstala", async () => 
   const a = fakeAdb([], { installOut: "Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE: Package signatures do not match]" });
   await assert.rejects(a.install("/tmp/x.apk"), (e) => e.code === "assinatura" && /Não desinstale/.test(e.message));
   assert.ok(a.calls.every((c) => !c.includes("uninstall")));
+});
+
+test("a bateria do computador, em cada sistema", () => {
+  assert.deepEqual(lerWindows('{"EstimatedChargeRemaining":71,"BatteryStatus":1}'), { battery: 71, charging: false });
+  assert.deepEqual(lerWindows('[{"EstimatedChargeRemaining":60,"BatteryStatus":2},{"EstimatedChargeRemaining":80,"BatteryStatus":2}]'), { battery: 70, charging: true });
+  assert.equal(lerWindows(""), null, "computador sem bateria");
+  assert.deepEqual(lerMac("Now drawing from 'Battery Power'\n -InternalBattery-0 (id=1)\t87%; discharging; 4:12 remaining"), { battery: 87, charging: false });
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "nd-bat-"));
+  assert.equal(lerLinux(d), null);
+  fs.mkdirSync(path.join(d, "BAT0")); fs.writeFileSync(path.join(d, "BAT0", "capacity"), "42\n"); fs.writeFileSync(path.join(d, "BAT0", "status"), "Charging\n");
+  assert.deepEqual(lerLinux(d), { battery: 42, charging: true });
+});
+
+test("o uso do processador sai da diferença entre duas leituras", () => {
+  assert.equal(usoCpu({ livre: 100, total: 200 }, { livre: 125, total: 300 }), 0.75);
+  assert.equal(usoCpu({ livre: 100, total: 200 }, { livre: 100, total: 200 }), 0);
+});
+
+test("a medida do computador traz memória e disco de verdade", async () => {
+  let visto = null;
+  const m = new Maquina({ pasta: () => os.tmpdir(), mudou: (v) => { visto = v; } });
+  await m.liga(); m.desliga();
+  assert.ok(visto.memTotal > visto.memUsed && visto.memUsed > 0);
+  assert.ok(visto.diskTotal > 0 && visto.diskFree <= visto.diskTotal);
 });
