@@ -1,0 +1,18 @@
+/* A moldura da vitrine: uma barra e o aparelho. */
+@layer telas {
+html { scrollbar-gutter: auto; }
+body { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); height: 100dvh; background: var(--miolo); }
+.barra { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 20px; padding: 10px 24px; background: var(--fundo); }
+.barra h1 { font-size: var(--t-4); font-weight: 450; }
+.barra h1 img { height: 18px; width: auto; }
+.barra .n-secoes { margin: 0; }
+.barra label { display: flex; align-items: center; gap: 10px; font-size: var(--t-menor); color: var(--tinta-3); }
+.barra select { width: auto; min-width: 196px; min-height: 40px; }
+.barra .fim { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 20px; margin-left: auto; font-size: var(--t-menor); color: var(--tinta-3); }
+#palco { display: flex; align-items: center; justify-content: center; gap: 40px; min-width: 0; padding: 24px; overflow: hidden; }
+#palco.empilha { flex-direction: column; justify-content: flex-start; overflow-y: auto; }
+.quadro { position: relative; flex: none; overflow: hidden; border-radius: var(--raio-g); background: var(--fundo); box-shadow: 0 0 0 1px var(--linha-2); }
+.quadro.cel { border-radius: 26px; /* auditar: ok, o canto do aparelho desenhado */ box-shadow: 0 0 0 1px var(--linha-2), 0 0 0 8px var(--fundo), 0 0 0 9px var(--linha-2); }
+.quadro iframe { position: absolute; left: 0; top: 0; border: 0; transform-origin: 0 0; }
+@media (max-width: 760px) { .barra { padding: 8px 14px; } .barra h1 { display: none; } .barra .fim { margin: 0; } #palco { padding: 18px; } .barra .n-secoes button { min-height: 44px; padding: 0 9px; font-size: var(--t-menor); } .barra .fim, .barra label { width: 100%; } .barra select { flex: 1; min-width: 0; min-height: 44px; } }
+}

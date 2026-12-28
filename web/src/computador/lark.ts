@@ -125,7 +125,9 @@ class LarkHid {
       this.emit();
       return true;
     } catch (e) {
-      this.error = (e as Error).message;
+      // o navegador responde em inglês; a mensagem dele não diz o que fazer
+      const nome = (e as Error).name;
+      this.error = nome === "Error" ? (e as Error).message : nome === "SecurityError" ? "Este computador não deixou abrir o receptor. Reinicie o app." : "O receptor não respondeu. Tire e ligue de novo na porta USB.";
       this.device = null;
       this.emit();
       return false;

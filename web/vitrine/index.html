@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-tema="escuro" data-tema-fixo="escuro">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Broadcast: proposta de interface</title>
+  <meta name="claude:search" content="Proposta navegável da interface do Broadcast, o sistema de transmissão da NeuroDynamics. As telas de verdade rodam com um celular simulado: estúdio no computador, controle no celular, entrada por PIN e conexão. Dá para trocar de cena, mexer no áudio, pôr telas e tarjas no ar, gravar e transmitir de mentira, e escolher situações como celular quente ou sem conexão. Fundo escuro, verde da marca.">
+  <link rel="stylesheet" href="moldura.css">
+</head>
+<body>
+  <header class="barra">
+    <h1>Broadcast</h1>
+    <div class="n-secoes" id="telas" role="tablist" aria-label="Tela"></div>
+    <div class="fim"><span id="dica"></span><label id="escolha"><span id="rotulo">Situação</span><select id="situacao"></select></label></div>
+  </header>
+  <main id="palco" aria-label="Tela escolhida"></main>
+  <script src="moldura.js" defer></script>
+</body>
+</html>

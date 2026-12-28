@@ -1,0 +1,54 @@
+# A interface a cada pull request e a cada push na main: biblioteca e skills iguais às
+# do brand, e nenhum desvio novo de marca. Nada aqui toca a produção nem usa segredo.
+name: Interface
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: interface-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  conferir:
+    name: Biblioteca e marca
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      # lado a lado, como na máquina de quem desenvolve: os scripts do brand procuram ../broadcast-software
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          path: broadcast-software
+          persist-credentials: false
+      # mudança que anda junto nos dois repositórios usa o branch de mesmo nome; sem ele, a main
+      - name: Qual brand
+        id: brand
+        env:
+          RAMO: ${{ github.head_ref || github.ref_name }}
+        run: |
+          if git ls-remote --exit-code --heads https://github.com/neurodynamics-dev/brand "refs/heads/$RAMO" >/dev/null; then echo "ref=$RAMO"; else echo ref=main; fi >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          repository: neurodynamics-dev/brand
+          ref: ${{ steps.brand.outputs.ref }}
+          path: brand
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22
+      - name: Biblioteca igual à do brand
+        working-directory: brand
+        run: node scripts/distribuir-biblioteca.mjs ../broadcast-software/web --check
+      - name: Skills e agentes iguais aos do brand
+        if: ${{ !cancelled() }}
+        working-directory: brand
+        run: node scripts/levar-skills.mjs ../broadcast-software --check
+      - name: Marca, só o que é novo
+        if: ${{ !cancelled() }}
+        run: node brand/scripts/auditoria/marca.mjs --app broadcast --base ultima

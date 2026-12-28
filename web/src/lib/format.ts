@@ -24,8 +24,9 @@ export function tamanho(b: number): string {
   return `${(b / 1024 ** 3).toFixed(1).replace(".", ",")} GB`;
 }
 
-export const graus = (g: number) => `${g > 0 ? "+" : ""}${Math.round(g)}°`;
-export const db = (d: number) => `${d > 0 ? "+" : ""}${d.toFixed(Math.abs(d) < 10 && d % 1 ? 1 : 0).replace(".", ",")} dB`;
+const sinal = (n: number) => (n > 0 ? "+" : n < 0 ? "−" : "");
+export const graus = (g: number) => `${sinal(Math.round(g))}${Math.abs(Math.round(g))}°`;
+export const db = (d: number) => `${sinal(d)}${Math.abs(d).toFixed(Math.abs(d) < 10 && d % 1 ? 1 : 0).replace(".", ",")} dB`;
 export const zoomTx = (z: number) => `${z.toFixed(z < 10 ? 1 : 0).replace(".", ",")}×`;
 export const celsius = (c: number) => `${c.toFixed(0)} °C`;
 

@@ -1,94 +1,50 @@
-import { useState } from "react";
-import { KeyRound, Link2, LogOut, Search, Unplug, UserRound } from "lucide-react";
-import { conta, nome, sairSoma, setNome, setToken } from "@/lib/auth";
+import { useEffect, useRef, useState } from "react";
+import { nome, setNome, setToken } from "@/lib/auth";
 import { cmd, link, useLink } from "@/lib/link";
-import { Button } from "@/ui/button";
-import { Input, Row, Section } from "@/ui/field";
-import { Segmented } from "@/ui/segmented";
-import { Sheet, SheetContent } from "@/ui/sheet";
-import { Switch } from "@/ui/switch";
-import { SomaForm } from "@/shared/Entrada";
+import type { VideoSettings } from "@/lib/types";
+import { Botao, Folha, Secao } from "@/nro/blocos";
+import { ChaveYoutube, mandar } from "@/estudio/preparar/Transmissao";
+import { gimbalOk } from "@/shared/Camera";
+import { Linha, LinhaChave, Opcoes } from "@/ui/controles";
+import { perguntar } from "@/ui/recado";
 
-/** O que não cabe nos widgets: quem é você, qualidade, live, gimbal, Lark e a saída. */
-export function Ajustes({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
-  const { state: s } = useLink();
-  const [soma, setSoma] = useState(false);
-  const [quem, setQuem] = useState(nome());
-  const [key, setKey] = useState("");
-  const c = conta();
+export type AjusteK = "inicio" | "transmissao";
+
+/** O que não se usa toda hora: quem é você, a imagem, o gimbal, a transmissão e a saída. */
+export function Ajustes({ em, onFechar }: { em: AjusteK | null; onFechar: () => void }) {
+  return <Folha aberto={!!em} onFechar={onFechar} titulo="Ajustes"><Corpo em={em} /></Folha>;
+}
+function Corpo({ em }: { em: AjusteK | null }) {
+  const { state: s } = useLink(), [quem, setQuem] = useState(nome()), live = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (em === "transmissao") { live.current?.scrollIntoView({ block: "start" }); live.current?.querySelector("input")?.focus(); } }, [em]);
   if (!s) return null;
-  const v = s.video;
-  const g = s.gimbal;
-  const okGimbal = g.state === "pronto" || g.state === "conectado";
-
+  const v = s.video, g = s.gimbal, ok = gimbalOk(g), preso = s.record.active || s.live.state !== "parado";
+  const set = (p: Partial<VideoSettings>) => cmd("video.set", { video: { ...v, ...p } });
+  async function sair() { if (await perguntar("Sair do controle?", "Para voltar, vai precisar do PIN.", { sim: "Sair" })) { setToken(null); location.reload(); } }
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent title="Ajustes" description={`${s.device.name}, versão ${s.device.version}`}>
-        <Section title="Você">
-          {c ? (
-            <Row title={c.nome} text="Entrou com a conta do SOMA">
-              <Button variant="fantasma" size="sm" onClick={() => { sairSoma(); void link.hello(); onOpenChange(false); }}><LogOut />Sair</Button>
-            </Row>
-          ) : soma ? (
-            <div className="py-3"><SomaForm inline onDone={() => setSoma(false)} /></div>
-          ) : (
-            <>
-              <div className="flex gap-2 py-3">
-                <Input value={quem} onChange={(e) => setQuem(e.target.value)} aria-label="Seu nome no estúdio" maxLength={40} />
-                <Button variant="contorno" onClick={() => { setNome(quem); void link.hello(); }}>Salvar</Button>
-              </div>
-              <Row title="Conta do SOMA" text="Mostra seu nome certo no estúdio">
-                <Button variant="contorno" size="sm" onClick={() => setSoma(true)}><UserRound />Entrar</Button>
-              </Row>
-            </>
-          )}
-        </Section>
-
-        <Section title="Qualidade">
-          <div className="py-3">
-            <Segmented label="Resolução da câmera" value={v.capture4k ? "4k" : "1080"} onChange={(x) => cmd("video.set", { video: { ...v, capture4k: x === "4k" } })} options={[{ value: "4k", label: "4K, zoom 2× sem perda" }, { value: "1080", label: "1080p, esquenta menos" }]} />
-          </div>
-          <Row title="Economia no calor" text="Cai para 1080p sozinho quando esquenta (fora da gravação e da live)">
-            <Switch checked={v.thermalSaver} onCheckedChange={(x) => cmd("video.set", { video: { ...v, thermalSaver: x } })} />
-          </Row>
-        </Section>
-
-        <Section title="Live no YouTube">
-          <Row title={s.live.hasKey ? "Chave guardada no celular" : "Sem chave"} text="A chave fica só no celular; ninguém consegue ler de volta.">
-            {s.live.hasKey ? <Button variant="fantasma" size="sm" onClick={() => cmd("stream.clearKey")}>Apagar</Button> : null}
-          </Row>
-          <div className="flex gap-2 py-3">
-            <Input type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} placeholder="Colar a chave da transmissão" aria-label="Chave da transmissão do YouTube" />
-            <Button variant="contorno" disabled={key.trim().length < 8} onClick={() => { cmd("stream.set", { stream: { bitrateKbps: s.live.bitrateKbps, rtmpUrl: s.live.rtmpUrl, youtubeKey: key.trim() } }); setKey(""); }}><KeyRound />Guardar</Button>
-          </div>
-          <div className="pb-3">
-            <Segmented label="Qualidade da live" value={String(s.live.bitrateKbps)} onChange={(x) => cmd("stream.set", { stream: { bitrateKbps: Number(x), rtmpUrl: s.live.rtmpUrl, youtubeKey: "" } })} options={[{ value: "4500", label: "Leve" }, { value: "6000", label: "Média" }, { value: "8000", label: "Alta" }]} />
-          </div>
-        </Section>
-
-        <Section title="Gimbal">
-          <Row title={okGimbal ? (g.name ?? "OM7") : "Desconectado"} text={okGimbal ? (g.battery != null ? `Bateria ${g.battery}%` : "Conectado") : (g.error ?? "Ligue o gimbal perto do celular")}>
-            {okGimbal ? <Button variant="fantasma" size="sm" onClick={() => cmd("gimbal.disconnect")}><Unplug />Soltar</Button> : <Button variant="contorno" size="sm" onClick={() => cmd("gimbal.scan")}><Search />Procurar</Button>}
-          </Row>
-          {!okGimbal && g.found.map((n) => (
-            <Row key={n} title={n} text="Encontrado"><Button variant="contorno" size="sm" onClick={() => cmd("gimbal.connect", { name: n })}><Link2 />Conectar</Button></Row>
-          ))}
-        </Section>
-
-        {s.audio.larkConnected ? (
-          <Section title="Lark">
-            <Row title="Achar os transmissores" text="Pisca a luz dos dois por alguns segundos">
-              <Button variant="contorno" size="sm" onClick={() => cmd("lark.identify", { on: true })}>Piscar</Button>
-            </Row>
-          </Section>
-        ) : null}
-
-        <Section title="Este controle">
-          <Row title="Sair" text="Pede o PIN de novo na próxima vez">
-            <Button variant="perigo" size="sm" onClick={() => { setToken(null); location.reload(); }}><LogOut />Sair</Button>
-          </Row>
-        </Section>
-      </SheetContent>
-    </Sheet>
+    <>
+      <Secao titulo="Seu nome" info="Aparece no estúdio, para saberem quem está no controle.">
+        <form className="bc-em-linha" onSubmit={(e) => { e.preventDefault(); setNome(quem); link.hello(); }}><input value={quem} onChange={(e) => setQuem(e.target.value)} aria-label="Seu nome" maxLength={40} /><Botao type="submit" tipo="ghost" disabled={!quem.trim() || quem === nome()}>Salvar</Botao></form>
+      </Secao>
+      <Secao titulo="Imagem" info={preso ? "Resolução e orientação mudam com a gravação e a transmissão paradas." : undefined}>
+        <Linha alta titulo="Orientação"><Opcoes rotulo="Orientação" atual={v.orientation} onMudar={(orientation) => set({ orientation })} itens={[{ k: "horizontal", rotulo: "Deitada", desligado: preso }, { k: "vertical", rotulo: "Em pé", desligado: preso }]} /></Linha>
+        <Linha alta titulo="Resolução" info="Em 4K, o zoom até 2× não perde nitidez. Em 1080p o celular esquenta menos."><Opcoes rotulo="Resolução" atual={v.capture4k ? "4k" : "1080"} onMudar={(k) => set({ capture4k: k === "4k" })} itens={[{ k: "4k", rotulo: "4K", desligado: preso }, { k: "1080", rotulo: "1080p", desligado: preso }]} /></Linha>
+        <LinhaChave titulo="Girar 180°" ligada={v.flip} onMudar={(flip) => set({ flip })} />
+        <LinhaChave titulo="Economia no calor" info="Cai para 1080p sozinho quando esquenta, fora da gravação e da transmissão." ligada={v.thermalSaver} onMudar={(thermalSaver) => set({ thermalSaver })} />
+      </Secao>
+      <Secao titulo="Gimbal">
+        <Linha titulo={ok ? g.name ?? "OM7" : "Desconectado"} sub={ok && g.battery != null ? `Bateria ${g.battery}%` : g.error ?? undefined}>{ok ? <Botao tipo="ghost" mini onClick={() => cmd("gimbal.disconnect")}>Desconectar</Botao> : <Botao tipo="ghost" mini onClick={() => cmd("gimbal.scan")}>Procurar</Botao>}</Linha>
+        {!ok && g.found.map((n) => <Linha key={n} titulo={n}><Botao tipo="ghost" mini onClick={() => cmd("gimbal.connect", { name: n })}>Conectar</Botao></Linha>)}
+        <Linha titulo="Centro" info="Aponte a câmera para o meio da cena antes de calibrar."><Botao tipo="ghost" mini disabled={!ok} onClick={() => cmd("gimbal.calibrate")}>Calibrar aqui</Botao></Linha>
+      </Secao>
+      <div ref={live}>
+        <Secao titulo="Transmissão">
+          <ChaveYoutube l={s.live} />
+          <Linha alta titulo="Qualidade" info="Quanto mais alta, mais internet o celular precisa para enviar."><Opcoes rotulo="Qualidade da transmissão" atual={String(s.live.bitrateKbps)} onMudar={(k) => mandar(s.live, { bitrateKbps: Number(k) })} itens={[{ k: "4500", rotulo: "Leve" }, { k: "6000", rotulo: "Média" }, { k: "8000", rotulo: "Alta" }, { k: "12000", rotulo: "Máxima" }]} /></Linha>
+        </Secao>
+      </div>
+      {s.audio.larkConnected ? <Secao titulo="Lark"><Linha titulo="Achar os transmissores"><Botao tipo="ghost" mini onClick={() => cmd("lark.identify", { on: true })}>Piscar</Botao></Linha></Secao> : null}
+      <Secao titulo="Este aparelho"><Linha titulo={`${s.device.name}, versão ${s.device.version}`}><Botao tipo="perigo" mini onClick={sair}>Sair</Botao></Linha></Secao>
+    </>
   );
 }

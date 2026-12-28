@@ -1,10 +1,9 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import "@fontsource-variable/archivo/wght.css";
-import "@fontsource-variable/instrument-sans/wght.css";
 import "@/styles.css";
+import "@/nro-ui/nro-ui.js";
 import { link } from "@/lib/link";
-import { aviso } from "@/ui/toaster";
+import { aviso } from "@/ui/recado";
 import { Porta } from "@/shared/Entrada";
 import { Estudio } from "./Estudio";
 

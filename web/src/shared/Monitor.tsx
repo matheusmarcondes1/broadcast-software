@@ -1,70 +1,71 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { CameraOff, Loader2, WifiOff } from "lucide-react";
 import { link, useLink } from "@/lib/link";
-import { cn } from "@/lib/utils";
+import { retratar } from "@/lib/retratos";
+import type { ViewState } from "@/lib/types";
+import { Ic } from "@/nro/icones";
+import { junta } from "@/nro/junta";
 
 /*
  * A imagem que sai (programa) ou a câmera inteira, desenhada num canvas a
  * partir dos JPEG que o celular manda pelo WebSocket. Só pede imagem
  * enquanto está na tela.
  */
-export function Monitor({ kind = "program", fps = 8, size = 640, className, children, fit = "contain", label }: {
-  kind?: "program" | "camera";
-  fps?: number;
-  size?: number;
-  className?: string;
-  children?: ReactNode;
-  fit?: "contain" | "cover";
-  label: string;
+export function Monitor({ tipo = "program", fps = 8, tam = 640, className, children, rotulo }: {
+  tipo?: "program" | "camera"; fps?: number; tam?: number; className?: string; children?: ReactNode; rotulo: string;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const [has, setHas] = useState(false);
-  const [stale, setStale] = useState(false);
+  const [tem, setTem] = useState(false);
+  const [velha, setVelha] = useState(false);
   const { status, state } = useLink();
-  const vertical = state?.video.orientation === "vertical";
 
   useEffect(() => {
-    const release = link.need(kind === "program" ? { program: true, fps, size } : { camera: true, fps, size });
-    let busy = false;
-    let last = 0;
-    const off = link.onFrame(kind, async (blob) => {
-      if (busy) return;
-      busy = true;
+    const solta = link.need(tipo === "program" ? { program: true, fps, size: tam } : { camera: true, fps, size: tam });
+    let ocupado = false, ultima = 0;
+    const off = link.onFrame(tipo, async (blob) => {
+      if (ocupado) return;
+      ocupado = true;
       try {
-        const bmp = await createImageBitmap(blob);
-        const c = canvas.current;
+        const bmp = await createImageBitmap(blob), c = canvas.current;
         if (c) {
           if (c.width !== bmp.width || c.height !== bmp.height) { c.width = bmp.width; c.height = bmp.height; }
           c.getContext("2d")?.drawImage(bmp, 0, 0);
-          last = performance.now();
-          setHas(true);
-          setStale(false);
+          if (tipo === "program") retratar(c);
+          ultima = performance.now();
+          setTem(true); setVelha(false);
         }
         bmp.close();
       } catch { /* quadro ruim: espera o próximo */ }
-      busy = false;
+      ocupado = false;
     });
-    const tick = window.setInterval(() => { if (last && performance.now() - last > 4000) setStale(true); }, 1000);
-    return () => { release(); off(); window.clearInterval(tick); };
-  }, [kind, fps, size]);
+    const relogio = window.setInterval(() => { if (ultima && performance.now() - ultima > 4000) setVelha(true); }, 1000);
+    return () => { solta(); off(); window.clearInterval(relogio); };
+  }, [tipo, fps, tam]);
 
   const cam = state?.camera;
-  const problem = status !== "online" ? "offline" : cam?.error ? "erro" : cam?.stalled ? "parada" : null;
-
+  const problema = status !== "online" ? "fora" : cam?.error ? "erro" : cam?.stalled ? "parada" : null;
+  const texto = problema === "fora" ? "Sem conexão com o celular" : problema === "erro" ? cam?.error : problema === "parada" ? "A câmera parou de mandar imagem" : velha ? "A imagem está atrasada" : "Esperando a imagem";
   return (
-    <div className={cn("relative isolate overflow-hidden bg-black", vertical ? "aspect-[9/16]" : "aspect-video", className)} role="img" aria-label={label}>
-      <canvas ref={canvas} className={cn("absolute inset-0 size-full transition-opacity duration-[var(--dur-med)]", fit === "cover" ? "object-cover" : "object-contain", has && !stale ? "opacity-100" : "opacity-40")} />
-      {(!has || stale || problem) && (
-        <div className="absolute inset-0 grid place-items-center p-4 text-center">
-          <div className="flex flex-col items-center gap-2 text-sm text-nevoa">
-            {problem === "offline" ? <WifiOff className="size-6" /> : problem ? <CameraOff className="size-6 text-warn" /> : <Loader2 className="gira size-6" />}
-            <span>
-              {problem === "offline" ? "Sem conexão com o celular" : problem === "erro" ? cam?.error : problem === "parada" ? "A câmera parou de mandar imagem" : stale ? "A imagem está atrasada" : "Esperando a imagem"}
-            </span>
-          </div>
+    <div className={junta("bc-monitor", state?.video.orientation === "vertical" && "vertical", className)} role="img" aria-label={rotulo}>
+      <canvas ref={canvas} data-apagado={!tem || velha || !!problema || undefined} />
+      {!tem || velha || problema ? (
+        <div className="bc-monitor-aviso">
+          {problema === "fora" ? <Ic n="wifi-fora" tam="g" /> : problema ? <Ic n="alerta" tam="g" /> : <span className="spin" aria-hidden="true" />}
+          <span>{texto}</span>
         </div>
-      )}
+      ) : null}
       {children}
     </div>
+  );
+}
+
+/** Sobre a câmera inteira: escurece o que não vai ao ar. */
+export function RecorteNoAr({ v }: { v: ViewState }) {
+  const l = 100 / v.zoom;
+  const x = Math.min(100 - l, Math.max(0, v.cx * 100 - l / 2)), y = Math.min(100 - l, Math.max(0, v.cy * 100 - l / 2));
+  return (
+    <svg className="bc-recorte-ar" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+      <path d={`M0,0H100V100H0Z M${x},${y}v${l}h${l}v${-l}Z`} fillRule="evenodd" />
+      <rect x={x} y={y} width={l} height={l} vectorEffect="non-scaling-stroke" />
+    </svg>
   );
 }

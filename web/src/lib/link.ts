@@ -1,6 +1,6 @@
 import { useRef, useSyncExternalStore } from "react";
 import type { EngineState, Levels, MicStats, VitalPoint } from "./types";
-import { clientId, conta, getToken, nome, setToken, somaToken } from "./auth";
+import { clientId, getToken, nome, setToken } from "./auth";
 
 /*
  * A ligação com o celular: um WebSocket (/ws) que traz o estado, os níveis
@@ -44,6 +44,8 @@ class Link {
   private needSeq = 0;
   private lastWant = "";
   started = false;
+  /** o que chegou até agora: a mesa conta quadros e bytes por segundo */
+  chegou = { bytes: 0, quadros: 0 };
   toast: Toast = () => {};
   snap: Snapshot = { status: "conectando", state: null, vitals: [], stats: {}, you: "", trusted: false, at: 0 };
 
@@ -72,7 +74,7 @@ class Link {
   connect() {
     window.clearTimeout(this.timer);
     if (this.ws && this.ws.readyState <= 1) return;
-    const q = new URLSearchParams({ id: clientId(), kind: this.kind, name: conta()?.nome ?? nome() });
+    const q = new URLSearchParams({ id: clientId(), kind: this.kind, name: nome(this.kind) });
     const t = getToken();
     if (t) q.set("token", t);
     const proto = location.protocol === "https:" ? "wss" : "ws";
@@ -104,11 +106,8 @@ class Link {
     };
   }
 
-  /** Manda o nome e a conta do SOMA (o celular confere o token e mostra o nome no estúdio). */
-  async hello() {
-    const soma = await somaToken().catch(() => null);
-    this.send({ c: "hello", kind: this.kind, name: conta()?.nome ?? nome(), ...(soma ? { soma } : {}) });
-  }
+  /** Diz ao celular quem é: o nome aparece no estúdio. */
+  hello() { this.send({ c: "hello", kind: this.kind, name: nome(this.kind) }); }
 
   private later() {
     if (document.visibilityState !== "visible") return;
@@ -118,6 +117,7 @@ class Link {
 
   private onText(text: string) {
     let m: { t: string; [k: string]: unknown };
+    this.chegou.bytes += text.length;
     try { m = JSON.parse(text); } catch { return; }
     switch (m.t) {
       case "hello": this.set({ you: m.you as string, trusted: !!m.trusted, status: "online" }); break;
@@ -137,6 +137,8 @@ class Link {
   private onBinary(buf: ArrayBuffer) {
     if (buf.byteLength < 2) return;
     const kind = new Uint8Array(buf, 0, 1)[0];
+    this.chegou.bytes += buf.byteLength;
+    if (kind === FRAME_PROGRAM) this.chegou.quadros++;
     if (kind === FRAME_MONITOR) {
       const n = (buf.byteLength - 1) >> 1;
       const pcm = new Int16Array(n);
@@ -227,20 +229,3 @@ export function useEngine<T>(pick: (s: EngineState) => T, fallback: T): T {
 }
 
 export const cmd = (c: string, args: object = {}) => link.cmd(c, args);
-
-/** Um endereço da API com o token (para <img> e downloads). */
-export function api(path: string, params: Record<string, string | number | undefined> = {}): string {
-  const q = new URLSearchParams();
-  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== "") q.set(k, String(v));
-  const t = getToken();
-  if (t) q.set("token", t);
-  const s = q.toString();
-  return s ? `${path}?${s}` : path;
-}
-
-export async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
-  const t = getToken();
-  const headers = new Headers(init.headers);
-  if (t) headers.set("Authorization", `Bearer ${t}`);
-  return fetch(path, { ...init, headers });
-}

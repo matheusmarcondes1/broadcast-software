@@ -1,6 +1,5 @@
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
-import tailwind from "@tailwindcss/vite";
 import { resolve } from "node:path";
 
 /*
@@ -27,14 +26,14 @@ const rotas: Plugin = {
 
 export default defineConfig({
   base: "/",
-  plugins: [react(), tailwind(), rotas],
+  plugins: [react(), rotas],
   resolve: { alias: { "@": resolve(root, "src") } },
   build: {
     outDir: "dist",
     assetsDir: "app",
     emptyOutDir: true,
-    target: ["es2022", "safari15"],
-    cssTarget: ["safari15"],
+    target: ["es2022", "safari17", "chrome114", "firefox125"],
+    cssTarget: ["safari17", "chrome114", "firefox125"],
     reportCompressedSize: false,
     rollupOptions: {
       input: { controle: resolve(root, "controle.html"), estudio: resolve(root, "estudio.html") },

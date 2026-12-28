@@ -755,7 +755,8 @@ class Engine private constructor(private val context: Context) {
             record = if (rec != null) RecordState(true, (System.currentTimeMillis() - recordStartMs) / 1000, rec.bytes, lastRecording)
                      else RecordState(false, last = lastRecording),
             live = live.copy(seconds = if (liveStartMs > 0) (System.currentTimeMillis() - liveStartMs) / 1000 else 0,
-                hasKey = s.stream.youtubeKey.isNotBlank(), bitrateKbps = s.stream.bitrateKbps, rtmpUrl = s.stream.rtmpUrl),
+                hasKey = s.stream.youtubeKey.isNotBlank(), bitrateKbps = s.stream.bitrateKbps, rtmpUrl = s.stream.rtmpUrl,
+                bytes = rtmp?.bitrateBytes ?: 0, dropped = rtmp?.droppedFrames ?: 0),
             rtspClients = rtsp.clients,
             people = people,
             photos = photos,
