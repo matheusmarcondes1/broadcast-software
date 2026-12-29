@@ -11,7 +11,7 @@ import { Medidor } from "@/shared/Medidor";
 import { Monitor } from "@/shared/Monitor";
 import { EstiloTarja, ListaTarjas, NovaTarja, PorCima } from "@/shared/Tarja";
 import { Fundos, Telas, Vinheta } from "@/shared/Telas";
-import { telaInfo } from "@/shared/listaDeTelas";
+import { nomeDaTela } from "@/shared/listaDeTelas";
 import { Transporte } from "@/shared/Transporte";
 import { BotaoVitais, FolhaVitais } from "@/shared/Vitais";
 import { LinhaAjuste, LinhaChave } from "@/ui/controles";
@@ -38,7 +38,7 @@ export function Controle() {
         <BotaoIcone n="ajustes" rotulo="Ajustes" data-dica={undefined} onClick={() => setAjustes("inicio")} />
       </header>
       <div className="bc-cprog" data-ar={(ligado && (s.record.active || s.live.state === "ao_vivo")) || undefined}>
-        <Monitor rotulo="A imagem que está saindo" fps={8} tam={640}>{flash ? <i key={flash} className="bc-flash" /> : null}<PorCima vinheta={vinheta} tela={telaInfo(tela)?.label ?? tela} /></Monitor>
+        <Monitor rotulo="A imagem que está saindo" fps={8} tam={640}>{flash ? <i key={flash} className="bc-flash" /> : null}<PorCima vinheta={vinheta} tela={nomeDaTela(tela, s?.covers.custom)} /></Monitor>
         <Medidor id="saida0" mudo={!ligado || s.audio.masterMuted || s.audio.coverMuted} alto={9} />
       </div>
       <Transporte ligado={ligado} onSemChave={() => setAjustes("transmissao")} onFoto={() => setFlash((f) => f + 1)} />

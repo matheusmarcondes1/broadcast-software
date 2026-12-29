@@ -10,7 +10,7 @@ const MIDIA: Record<string, { yaw: number; pitch: number; zoom: number }> = { 10
 export function api(path: string, p: Record<string, string | number | undefined> = {}): string {
   const s = link.snap.state;
   if (!s) return "";
-  if (path === "/api/cover.jpg") return guarda(JSON.stringify([p, s.covers]), () => foto(320, 180, (c) => desenharTela(c, 320, 180, s, { kind: String(p.kind), bg: p.bg as string, lang: p.lang as string }, 1.2)));
+  if (path === "/api/cover.jpg") return guarda(JSON.stringify([p, s.covers]), () => foto(320, 180, (c) => desenharTela(c, 320, 180, s, { kind: String(p.kind), bg: p.bg as string, lang: p.lang as string, content: p.content as string, title: p.title as string, subtitle: p.subtitle as string }, 2.2)));
   const m = /gallery\/\w+\/(\d+)\/thumb/.exec(path);
   if (m) return guarda(path, () => foto(480, 270, (c) => desenharSala(c, 480, 270, MIDIA[m[1]] ?? MIDIA[101], Number(m[1]), 1)));
   if (path.endsWith(".jpg")) return foto(640, 360, (c) => desenharSala(c, 640, 360, { ...s.gimbal, zoom: s.view.zoom }, 2, 0));

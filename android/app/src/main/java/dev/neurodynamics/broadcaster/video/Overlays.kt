@@ -8,17 +8,22 @@ import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffColorFilter
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
+import android.graphics.text.LineBreaker
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextUtils
 import dev.neurodynamics.broadcaster.core.Background
+import dev.neurodynamics.broadcaster.core.CoverSettings
 import dev.neurodynamics.broadcaster.core.LowerThirdStyle
 import dev.neurodynamics.broadcaster.core.Logs
+import dev.neurodynamics.broadcaster.ptz.Box
 import kotlinx.serialization.Serializable
 import java.io.File
 
@@ -37,11 +42,11 @@ object Brand {
     val TINTA = Color.parseColor("#1D1D1F")
 }
 
-/** Os fundos que vêm com o app: o céu da tela de espera (preto com poucos pontos) e o preto. */
+/** Os fundos que vêm com o app: o céu da tela de espera (preto com poucos pontos), o preto e a linha animada, em três cores. */
 val BUILTIN_BACKGROUNDS = listOf(
     Background("ceu", "Céu", kind = "gerado", style = "ceu", family = "sulco"),
     Background("preto", "Preto", kind = "gerado", style = "chapado", family = "sulco"),
-)
+) + CorLinha.entries.map { Background(it.id, it.nome, kind = "gerado", style = "linha", family = "cortex") }
 
 /**
  * As telas de espera da marca, em laços de vídeo de 12 s (brand/broadcast/video):
@@ -56,13 +61,15 @@ val ESPERA: Map<String, Map<String, Pair<String, String>>> = mapOf(
 )
 
 /** O vídeo da tela de espera para o formato da saída, ou null se a tela não é de vídeo. */
-fun esperaAsset(kind: String, lang: String, vertical: Boolean): String? =
-    if (kind in ESPERA) "espera/$kind-${if (lang == "en") "en" else "pt"}-${if (vertical) "9x16" else "16x9"}.mp4" else null
+fun esperaAsset(spec: CoverSpec, vertical: Boolean): String? =
+    if (spec.kind in ESPERA && spec.linha == null) "espera/${spec.kind}-${if (spec.lang == "en") "en" else "pt"}-${if (vertical) "9x16" else "16x9"}.mp4" else null
 
 /**
  * O que cobre a câmera. [kind]: uma tela de espera (breve, voltamos, pausa,
  * fim, tecnico), texto (espera com texto livre), abertura (cartão de título),
- * fundo (só o fundo) ou preto. [extra]: a data da abertura.
+ * fundo (só o fundo), preto ou o id de uma combinação. [extra]: a data da
+ * abertura. [content]: o que vai por cima do fundo numa combinação (logo,
+ * texto, logo+texto ou nada); vazio nas outras telas.
  */
 @Serializable
 data class CoverSpec(
@@ -72,7 +79,21 @@ data class CoverSpec(
     val background: String = "ceu",
     val extra: String = "",
     val lang: String = "pt",
-)
+    val content: String = "",
+) {
+    /** A cor da linha, se ela é o fundo desta tela. */
+    val linha: CorLinha? get() = if (kind == "preto") null else CorLinha.de(background)
+}
+
+/** A tela [kind] como está nas configurações: uma das que vêm com o app ou uma combinação. */
+fun CoverSettings.spec(kind: String): CoverSpec {
+    custom.firstOrNull { it.id == kind }?.let { return CoverSpec(kind, it.title, it.subtitle, it.background, lang = lang, content = it.content) }
+    val t = if (kind in ESPERA) null else texts[kind]
+    return CoverSpec(kind, t?.title ?: "", t?.subtitle ?: "", background, t?.extra ?: "", lang)
+}
+
+/** Uma tela sobre a linha: a cor, a linha (que se aquieta perto da logo e do texto) e o que vai por cima, em fundo transparente. */
+class TelaLinha(val cor: CorLinha, val linha: Linha, val cima: Bitmap?)
 
 /** A tarja desenhada em camadas, para o render animar como no kit (a régua desce, as linhas sobem). */
 class TarjaArt(
@@ -90,12 +111,19 @@ class TarjaLine(val bmp: Bitmap, val x: Float, val y: Float)
 class Overlays(private val context: Context) {
     private val bold: Typeface = font(700)
     private val regular: Typeface = font(400)
+    private val medio: Typeface = font(500)
+    private val apoio: Typeface = font(400, "InstrumentSans")
     val uploadDir = File(context.filesDir, "fundos").apply { mkdirs() }
 
-    private fun font(weight: Int): Typeface = try {
-        Typeface.Builder(context.assets, "fonts/Archivo.ttf").setFontVariationSettings("'wght' $weight").build()
+    private fun font(weight: Int, family: String = "Archivo"): Typeface = try {
+        Typeface.Builder(context.assets, "fonts/$family.ttf").setFontVariationSettings("'wght' $weight").build()
     } catch (e: Exception) {
-        Logs.w("Fonte Archivo $weight: ${e.message}"); if (weight >= 600) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+        Logs.w("Fonte $family $weight: ${e.message}"); if (weight >= 600) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+    }
+
+    companion object {
+        /** o instante da linha nas miniaturas: a luz está no meio da subida */
+        private const val INSTANTE = 2.2
     }
 
     fun asset(path: String): Bitmap? = try {
@@ -136,15 +164,26 @@ class Overlays(private val context: Context) {
         }
     }
 
-    /** A tela inteira (do tamanho da saída), opaca. As telas de espera em vídeo caem aqui só se o vídeo falhar. */
+    /** A tela inteira (do tamanho da saída), opaca. As telas de espera em vídeo caem aqui só se o vídeo falhar; as da linha, nas miniaturas. */
     fun cover(spec: CoverSpec, w: Int, h: Int): Bitmap {
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
+        spec.linha?.let { cor ->
+            val t = sobreLinha(spec, cor, w, h)
+            pintaLinha(c, t, w, h, INSTANTE)
+            t.cima?.let { c.drawBitmap(it, 0f, 0f, null); it.recycle() }
+            return bmp
+        }
         val b = bg(spec.background)
-        when (spec.kind) {
-            "preto" -> c.drawColor(Color.BLACK)
-            "fundo" -> drawBackground(c, b, w, h)
-            "abertura" -> abertura(c, spec, b, w, h)
+        when {
+            spec.kind == "preto" -> c.drawColor(Color.BLACK)
+            spec.content.isNotEmpty() -> {
+                drawBackground(c, b, w, h)
+                if (b.kind == "imagem" && spec.content != "nada") c.drawColor(Color.argb(140, 5, 8, 7))
+                noAlto(c, spec.content, spec.title, spec.subtitle, Color.WHITE, Color.WHITE, w, h)
+            }
+            spec.kind == "fundo" -> drawBackground(c, b, w, h)
+            spec.kind == "abertura" -> abertura(c, spec, b, w, h)
             else -> {
                 val (t, s) = ESPERA[spec.kind]?.let { it[spec.lang] ?: it.getValue("pt") } ?: ("" to "")
                 drawBackground(c, if (b.kind == "imagem") b else BUILTIN_BACKGROUNDS.first(), w, h)
@@ -155,8 +194,105 @@ class Overlays(private val context: Context) {
         return bmp
     }
 
+    /**
+     * Uma tela sobre a linha. A linha passa embaixo e o conteúdo fica no alto,
+     * à esquerda; na abertura, ela desce e o título vai para baixo.
+     */
+    fun sobreLinha(spec: CoverSpec, cor: CorLinha, w: Int, h: Int): TelaLinha {
+        val conteudo = spec.content.ifEmpty { if (spec.kind == "fundo") "nada" else "logo+texto" }
+        if (conteudo == "nada") return TelaLinha(cor, Linha(w, h), null)
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        if (spec.kind == "abertura") {
+            val zonas = aberturaNaLinha(c, spec, cor, w, h)
+            return TelaLinha(cor, Linha(w, h, zonas, centro = if (h > w) 0.42f else 0.40f, semente = 4), bmp)
+        }
+        val (t, s) = ESPERA[spec.kind]?.let { it[spec.lang] ?: it.getValue("pt") } ?: ("" to "")
+        val zonas = noAlto(c, conteudo, spec.title.ifBlank { t }, spec.subtitle.ifBlank { s }, cor.ponto, cor.tinta, w, h)
+        return TelaLinha(cor, Linha(w, h, zonas), bmp)
+    }
+
+    /** A linha parada no instante [t], para as miniaturas. No ar, quem desenha é a GPU. */
+    private fun pintaLinha(c: Canvas, tela: TelaLinha, w: Int, h: Int, t: Double) {
+        c.drawColor(tela.cor.base)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
+        for (m in Linha.manchas(tela.cor, t)) {
+            val forte = Color.argb((m.forca * 255).toInt(), Color.red(m.cor), Color.green(m.cor), Color.blue(m.cor))
+            p.shader = RadialGradient(0f, 0f, 1f, forte, forte and 0xFFFFFF, Shader.TileMode.CLAMP).apply {
+                setLocalMatrix(Matrix().apply { setScale(m.rx * w, m.ry * h); postTranslate(m.x * w, m.y * h) })
+            }
+            c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p)
+        }
+        p.shader = null
+        val v = FloatArray(tela.linha.quantos * 4)
+        tela.linha.pontos(t, v)
+        for (i in v.indices step 4) {
+            p.color = tela.cor.ponto
+            p.alpha = (v[i + 3] * 255).toInt()
+            c.drawCircle(v[i], v[i + 1], v[i + 2], p)
+        }
+    }
+
+    /** A logo em uma cor só, com [lw] de largura. Devolve a caixa dela. */
+    private fun logo(c: Canvas, cor: Int, x: Float, y: Float, lw: Float): Box? {
+        val b = asset("logos/imagotipo-branco.png") ?: return null
+        val lh = lw * b.height / b.width
+        val p = Paint(Paint.FILTER_BITMAP_FLAG).apply { colorFilter = PorterDuffColorFilter(cor, PorterDuff.Mode.SRC_IN) }
+        c.drawBitmap(b, null, RectF(x, y, x + lw, y + lh), p)
+        b.recycle()
+        return Box(x, y, lw, lh)
+    }
+
+    /** Um bloco de texto à esquerda. Devolve a caixa do que foi escrito (a linha mais larga). */
+    private fun bloco(c: Canvas, l: StaticLayout, x: Float, y: Float): Box {
+        c.save(); c.translate(x, y); l.draw(c); c.restore()
+        return Box(x, y, (0 until l.lineCount).maxOf { l.getLineWidth(it) }, l.height.toFloat())
+    }
+
+    /** A logo e o texto no alto, à esquerda, com as medidas da linha fixa do brand. Devolve as caixas do que foi desenhado. */
+    private fun noAlto(c: Canvas, conteudo: String, titulo: String, sub: String, corLogo: Int, tinta: Int, w: Int, h: Int): List<Box> {
+        val u = minOf(w, h) / 100f
+        val m = 7f * u
+        val alto = h > w * 1.1f
+        val caixas = mutableListOf<Box>()
+        var y = m
+        if ("logo" in conteudo) logo(c, corLogo, m, y, 40.5f * u)?.let { caixas += it; y = it.bottom + (if (alto) 8f else 6f) * u }
+        if ("texto" in conteudo) {
+            val tam = minOf(w.toFloat(), h * 1.3f) * (if (alto) 0.098f else 0.062f)
+            val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = tinta; typeface = medio; textSize = tam; letterSpacing = -0.03f }
+            val sp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = tinta; typeface = apoio; textSize = tam * 0.42f }
+            val largura = w - 2 * m
+            if (titulo.isNotBlank()) { caixas += bloco(c, aEsquerda(titulo, tp, largura, 0.96f), m, y); y = caixas.last().bottom + tam * 0.45f }
+            if (sub.isNotBlank()) caixas += bloco(c, aEsquerda(sub, sp, largura, 1.15f), m, y)
+        }
+        return caixas
+    }
+
+    /** A abertura sobre a linha: a logo pequena no alto e o título grande embaixo. */
+    private fun aberturaNaLinha(c: Canvas, spec: CoverSpec, cor: CorLinha, w: Int, h: Int): List<Box> {
+        val u = minOf(w, h) / 100f
+        val m = 7f * u
+        val largura = minOf(w - 2 * m, 130f * u)
+        fun tinta(t: Typeface, tam: Float, espaco: Float = 0f) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = cor.tinta; typeface = t; textSize = tam * u; letterSpacing = espaco }
+        val blocos = listOf(
+            aEsquerda(spec.title, tinta(medio, 10f, -0.04f), largura, 0.92f),
+            aEsquerda(spec.subtitle, tinta(apoio, 3f), largura, 1.15f),
+            aEsquerda(spec.extra, tinta(apoio, 2.2f), largura, 1.15f),
+        ).filter { it.text.isNotBlank() }
+        val caixas = mutableListOf<Box>()
+        logo(c, cor.ponto, m, m, 26f * u)?.let { caixas += it }
+        var y = h - m - blocos.sumOf { it.height } - 1.8f * u * (blocos.size - 1)
+        blocos.forEach { caixas += bloco(c, it, m, y); y += it.height + 1.8f * u }
+        return caixas
+    }
+
     private fun layout(text: String, p: TextPaint, width: Int, align: Layout.Alignment, spacing: Float = 1f): StaticLayout =
         StaticLayout.Builder.obtain(text, 0, text.length, p, maxOf(1, width)).setAlignment(align).setLineSpacing(0f, spacing).setIncludePad(false).build()
+
+    /** À esquerda e com as linhas equilibradas: nenhuma palavra sobra sozinha embaixo. */
+    private fun aEsquerda(text: String, p: TextPaint, width: Float, spacing: Float): StaticLayout =
+        StaticLayout.Builder.obtain(text, 0, text.length, p, maxOf(1, width.toInt())).setLineSpacing(0f, spacing).setIncludePad(false)
+            .setBreakStrategy(LineBreaker.BREAK_STRATEGY_BALANCED).build()
 
     /**
      * A tela de espera parada (texto livre), com as medidas do kit: a marca,

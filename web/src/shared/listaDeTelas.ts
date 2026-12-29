@@ -1,4 +1,6 @@
 /* As telas que cobrem a câmera, na ordem do menu. As de espera são os laços do kit da marca. */
+import type { CustomCover } from "@/lib/types";
+
 export interface TelaInfo { kind: string; label: string; text: string; espera?: boolean }
 
 export const TELAS: TelaInfo[] = [
@@ -13,6 +15,7 @@ export const TELAS: TelaInfo[] = [
   { kind: "preto", label: "Preto", text: "Tela escura e muda." },
 ];
 
-export const telaInfo = (kind: string | null | undefined) => TELAS.find((t) => t.kind === kind);
+/** O nome de uma tela, das que vêm com o app ou das combinações do estúdio. */
+export const nomeDaTela = (kind: string | undefined, custom: CustomCover[] = []) => TELAS.find((t) => t.kind === kind)?.label ?? custom.find((m) => m.id === kind)?.name ?? kind;
 
 export const ESPERA_KINDS = TELAS.filter((t) => t.espera).map((t) => t.kind);

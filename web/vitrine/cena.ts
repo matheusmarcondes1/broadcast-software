@@ -1,4 +1,7 @@
 import type { EngineState, Scene } from "@/lib/types";
+import { disposicao, telaDe } from "../mock/celular.mjs";
+import { CORES, linha, manchas } from "../mock/linha.mjs";
+import logoBranca from "../../android/app/src/main/assets/logos/imagotipo-branco.png";
 
 /*
  * A câmera desenhada: uma sala de conversa, duas pessoas e um quadro. O mundo
@@ -87,7 +90,24 @@ const ESPERA: Record<string, Record<string, [string, string]>> = {
 const acaso = (i: number, k: number) => Math.abs((Math.sin((i + 1) * k) * 43758.5453) % 1);
 const letra = (px: number, peso = 400) => `${peso} ${px}px Archivo, sans-serif`;
 
-export function desenharTela(c: C, w: number, h: number, s: EngineState, k: { kind: string; bg?: string; lang?: string }, t: number) {
+const LOGO = new Image(); LOGO.src = logoBranca;
+type Nova = { kind: string; title: string; subtitle: string; extra: string; background: string; content: string };
+/** As telas sobre a linha animada e as combinações do estúdio, com as medidas do celular. */
+function desenharNova(c: C, w: number, h: number, k: Nova, t: number) {
+  const cor = CORES[k.background as keyof typeof CORES], mede = (x: string, tam: number, peso: number) => { c.letterSpacing = `${peso > 400 ? -tam * 0.03 : 0}px`; c.font = letra(tam, peso); return c.measureText(x).width; };
+  c.save(); const d = disposicao(k, w, h, mede); c.fillStyle = cor?.base ?? "#050807"; c.fillRect(0, 0, w, h);
+  if (cor) {
+    for (const [x, y, rx, ry, tom, f] of manchas(k.background, t) as [number, number, number, number, string, number][]) { c.save(); c.translate(x * w, y * h); c.scale(rx * w, ry * h); const g = c.createRadialGradient(0, 0, 0, 0, 0, 1); g.addColorStop(0, tom + Math.round(f * 255).toString(16).padStart(2, "0")); g.addColorStop(1, `${tom}00`); c.fillStyle = g; c.beginPath(); c.arc(0, 0, 1, 0, 7); c.fill(); c.restore(); }
+    c.fillStyle = cor.ponto; for (const [x, y, r, o] of linha(w, h, { zonas: d.zonas, ...d.op })(t)) { c.globalAlpha = o; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); } c.globalAlpha = 1;
+  } else if (k.background === "ceu") for (let i = 0; i < 26; i++) { c.globalAlpha = 0.35; c.fillStyle = i % 7 ? "#E8EDEB" : "#CEDC00"; c.beginPath(); c.arc(acaso(i, 12.9898) * w, acaso(i, 78.233) * h, Math.min(w, h) * 0.0022, 0, 7); c.fill(); }
+  c.globalAlpha = 1;
+  if (d.logo && LOGO.complete && LOGO.width) { const f = document.createElement("canvas"); f.width = Math.ceil(d.logo.l); f.height = Math.ceil(d.logo.a); const x = f.getContext("2d")!; x.drawImage(LOGO, 0, 0, f.width, f.height); x.globalCompositeOperation = "source-in"; x.fillStyle = cor?.ponto ?? "#FFFFFF"; x.fillRect(0, 0, f.width, f.height); c.drawImage(f, d.logo.x, d.logo.y); }
+  c.textAlign = "left"; c.fillStyle = cor?.tinta ?? "#FFFFFF"; for (const x of d.textos) { mede(x.t, x.tam, x.peso); c.fillText(x.t, x.x, x.y); }
+  c.restore();
+}
+
+export function desenharTela(c: C, w: number, h: number, s: EngineState, k: { kind: string; bg?: string; lang?: string; content?: string; title?: string; subtitle?: string }, t: number) {
+  const nova = telaDe(s, k); if (k.kind !== "preto" && (nova.content || nova.background in CORES)) return desenharNova(c, w, h, nova, t);
   const q = Math.min(w, h) / 100, tx = s.covers.texts[k.kind], espera = ESPERA[k.lang ?? s.covers.lang]?.[k.kind] ?? ESPERA.pt[k.kind];
   const liso = k.kind === "preto" || (!espera && (k.bg ?? s.covers.background) === "preto");
   c.save(); c.globalAlpha *= 1; c.fillStyle = k.kind === "preto" ? "#000" : "#050807"; c.fillRect(0, 0, w, h);

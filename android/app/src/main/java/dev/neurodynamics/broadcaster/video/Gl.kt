@@ -142,7 +142,7 @@ class QuadProgram(external: Boolean) {
         val IDENTITY = floatArrayOf(1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f)
         private fun floats(vararg f: Float): FloatBuffer =
             ByteBuffer.allocateDirect(f.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer().put(f).also { it.position(0) }
-        private val QUAD_POS = floats(-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f)
+        val QUAD_POS = floats(-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f)
         private val QUAD_TEX = floats(0f, 0f, 1f, 0f, 0f, 1f, 1f, 1f)
 
         private fun compile(type: Int, src: String): Int {
@@ -159,7 +159,7 @@ class QuadProgram(external: Boolean) {
             return s
         }
 
-        private fun link(vs: String, fs: String): Int {
+        fun link(vs: String, fs: String): Int {
             val p = GLES20.glCreateProgram()
             GLES20.glAttachShader(p, compile(GLES20.GL_VERTEX_SHADER, vs))
             GLES20.glAttachShader(p, compile(GLES20.GL_FRAGMENT_SHADER, fs))
@@ -169,6 +169,127 @@ class QuadProgram(external: Boolean) {
             if (ok[0] == 0) error("Programa não ligou: ${GLES20.glGetProgramInfoLog(p)}")
             return p
         }
+    }
+}
+
+private const val VERT_CAMPO = """
+attribute vec2 aPos;
+varying vec2 vUv;
+void main() {
+  gl_Position = vec4(aPos, 0.0, 1.0);
+  vUv = vec2(aPos.x * 0.5 + 0.5, 0.5 - aPos.y * 0.5);
+}
+"""
+
+/** A cor do fundo com até duas manchas. O ruído de meio nível desfaz os degraus do degradê escuro. */
+private const val FRAG_CAMPO = """
+precision highp float;
+uniform vec3 uBase;
+uniform vec4 uM1;
+uniform vec4 uC1;
+uniform vec4 uM2;
+uniform vec4 uC2;
+uniform float uAlpha;
+varying vec2 vUv;
+float perto(vec4 m) { return max(0.0, 1.0 - length((vUv - m.xy) / m.zw)); }
+void main() {
+  vec3 c = mix(uBase, uC1.rgb, uC1.a * perto(uM1));
+  c = mix(c, uC2.rgb, uC2.a * perto(uM2));
+  float r = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  gl_FragColor = vec4(c + (r - 0.5) / 255.0, 1.0) * uAlpha;
+}
+"""
+
+private const val VERT_PONTOS = """
+attribute vec4 aPonto;
+uniform vec2 uTela;
+varying float vRaio;
+varying float vLado;
+varying float vOpaco;
+void main() {
+  gl_Position = vec4(aPonto.x / uTela.x * 2.0 - 1.0, 1.0 - aPonto.y / uTela.y * 2.0, 0.0, 1.0);
+  vRaio = aPonto.z;
+  vLado = aPonto.z * 2.0 + 2.0;
+  vOpaco = aPonto.w;
+  gl_PointSize = vLado;
+}
+"""
+
+private const val FRAG_PONTOS = """
+precision highp float;
+uniform vec3 uCor;
+uniform float uAlpha;
+varying float vRaio;
+varying float vLado;
+varying float vOpaco;
+void main() {
+  float d = length(gl_PointCoord - 0.5) * vLado;
+  float a = clamp(vRaio + 0.5 - d, 0.0, 1.0) * vOpaco * uAlpha;
+  gl_FragColor = vec4(uCor * a, a);
+}
+"""
+
+/**
+ * O fundo da linha animada: o campo de cor e, por cima, um ponto por círculo.
+ * A conta de cada círculo é da CPU (video/Linha.kt, uns 1.700 por quadro); a
+ * GPU só pinta.
+ */
+class LinhaProgram {
+    private val campo = QuadProgram.link(VERT_CAMPO, FRAG_CAMPO)
+    private val pontos = QuadProgram.link(VERT_PONTOS, FRAG_PONTOS)
+    private val aPos = GLES20.glGetAttribLocation(campo, "aPos")
+    private val uBase = GLES20.glGetUniformLocation(campo, "uBase")
+    private val uManchas = intArrayOf(GLES20.glGetUniformLocation(campo, "uM1"), GLES20.glGetUniformLocation(campo, "uM2"))
+    private val uCores = intArrayOf(GLES20.glGetUniformLocation(campo, "uC1"), GLES20.glGetUniformLocation(campo, "uC2"))
+    private val uCampoAlpha = GLES20.glGetUniformLocation(campo, "uAlpha")
+    private val aPonto = GLES20.glGetAttribLocation(pontos, "aPonto")
+    private val uTela = GLES20.glGetUniformLocation(pontos, "uTela")
+    private val uCor = GLES20.glGetUniformLocation(pontos, "uCor")
+    private val uPontosAlpha = GLES20.glGetUniformLocation(pontos, "uAlpha")
+
+    private fun rgb(uniform: Int, cor: Int) = GLES20.glUniform3f(uniform, (cor shr 16 and 255) / 255f, (cor shr 8 and 255) / 255f, (cor and 255) / 255f)
+
+    /** Desenha a linha de [tela] no instante [t] (s), num alvo de [w]×[h]. */
+    fun draw(tela: LinhaNoAr, t: Double, w: Int, h: Int, alpha: Float) {
+        val cor = tela.cor
+        GLES20.glUseProgram(campo)
+        rgb(uBase, cor.base)
+        val manchas = Linha.manchas(cor, t)
+        for (i in 0..1) {
+            val m = manchas.getOrNull(i)
+            GLES20.glUniform4f(uManchas[i], m?.x ?: 0f, m?.y ?: 0f, m?.rx ?: 1f, m?.ry ?: 1f)
+            val c = m?.cor ?: 0
+            GLES20.glUniform4f(uCores[i], (c shr 16 and 255) / 255f, (c shr 8 and 255) / 255f, (c and 255) / 255f, m?.forca ?: 0f)
+        }
+        GLES20.glUniform1f(uCampoAlpha, alpha)
+        QuadProgram.QUAD_POS.position(0)
+        GLES20.glEnableVertexAttribArray(aPos)
+        GLES20.glVertexAttribPointer(aPos, 2, GLES20.GL_FLOAT, false, 0, QuadProgram.QUAD_POS)
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+        GLES20.glDisableVertexAttribArray(aPos)
+
+        GLES20.glUseProgram(pontos)
+        GLES20.glUniform2f(uTela, w.toFloat(), h.toFloat())
+        rgb(uCor, cor.ponto)
+        GLES20.glUniform1f(uPontosAlpha, alpha)
+        GLES20.glEnableVertexAttribArray(aPonto)
+        GLES20.glVertexAttribPointer(aPonto, 4, GLES20.GL_FLOAT, false, 0, tela.em(t))
+        GLES20.glDrawArrays(GLES20.GL_POINTS, 0, tela.linha.quantos)
+        GLES20.glDisableVertexAttribArray(aPonto)
+    }
+
+    fun release() { GLES20.glDeleteProgram(campo); GLES20.glDeleteProgram(pontos) }
+}
+
+/** A linha de uma tela no ar, com o espaço dos círculos já reservado. */
+class LinhaNoAr(val cor: CorLinha, val linha: Linha) {
+    private val valores = FloatArray(linha.quantos * 4)
+    private val buffer: FloatBuffer = ByteBuffer.allocateDirect(valores.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
+
+    fun em(t: Double): FloatBuffer {
+        linha.pontos(t, valores)
+        buffer.position(0); buffer.put(valores); buffer.position(0)
+        return buffer
     }
 }
 

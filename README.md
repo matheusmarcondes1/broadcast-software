@@ -49,7 +49,9 @@ O passo a passo da primeira vez, do zero, está em
    a alavanca de zoom.
 4. **Telas** cobre o programa com Voltamos já, Começa já, Intervalo,
    Encerramento e outras, com a vinheta da marca se quiser. **Visual**
-   põe o nome de quem fala na tela.
+   põe o nome de quem fala na tela. No estúdio, em Preparar, Telas,
+   **Nova combinação** monta uma tela sua: a linha animada (verde, preta
+   ou branca) ou outro fundo, com a logo, um texto, os dois ou nada.
 5. **Gravar** grava o programa em MP4 na galeria do celular. O botão da
    câmera tira uma foto na hora.
 6. No computador, o app abre o estúdio sozinho quando o celular responde.

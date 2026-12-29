@@ -27,7 +27,7 @@ dirige) e `/estudio` o estúdio (para o computador). O código delas está em
 | `POST /api/cmd {c, …}` | Um comando (a lista abaixo) |
 | `GET /api/vitals` | A curva da bateria e da temperatura (`{points}`) |
 | `GET /api/program.jpg`, `GET /api/camera.jpg` | A última imagem do programa e da câmera inteira |
-| `GET /api/cover.jpg?kind&lang&w&title&subtitle&bg&extra` | A prévia de uma tela de espera |
+| `GET /api/cover.jpg?kind&lang&w&title&subtitle&bg&extra&content` | A prévia de uma tela. O que não vem no endereço sai das configurações |
 | `POST /api/background?name=` | Envia uma imagem de fundo (corpo: o arquivo) |
 | `GET /api/gallery` | As gravações e fotos do Broadcaster na galeria: `[{id, name, kind, bytes, dateMs, durationMs}]` |
 | `GET /api/gallery/{kind}/{id}` | Baixa um item (com `Range`) |
@@ -79,7 +79,8 @@ Os mesmos pelo WebSocket e por `POST /api/cmd`:
   `gimbal.settings {gimbal}`
 - **Zoom**: `zoom.rate {r}` (a alavanca, −1 a 1), `zoom.set {zoom, ms}`
 - **Telas**: `cover.show {kind, sting?}`, `cover.hide {sting?}`,
-  `covers.set {covers}`, `background.remove {id}`, `sting.play`
+  `covers.set {covers}`, `background.remove {id}`, `sting.play`,
+  `cover.save {cover}`, `cover.remove {id}`
 - **Nomes na tela**: `lt.show {name, role}`, `lt.hide`, `lts.set {list}`,
   `lt.style {style}`, `logo.bug {on}`
 - **Saídas**: `rec.start`, `rec.stop`, `photo`, `live.start`, `live.stop`
@@ -88,6 +89,20 @@ Os mesmos pelo WebSocket e por `POST /api/cmd`:
 - **Ajustes**: `video.set {video}`, `stream.set {stream}` (chave do YouTube
   em branco mantém a atual; o celular nunca devolve a chave),
   `stream.clearKey`, `record.set`, `device.name {name}`
+
+## Fundos e combinações
+
+O fundo (`covers.background`) é `ceu`, `preto`, uma imagem enviada ou a
+linha animada da marca (`linha-verde`, `linha-preta`, `linha-branca`), que o
+celular desenha na GPU. Com a linha, todas as telas ficam sobre ela, menos a
+`preto`; com os outros, as de espera são os vídeos do kit.
+
+Uma combinação é uma tela que o estúdio monta: `{id, name, background,
+content, title, subtitle, mute}`. O `id` começa com `mix-` e vale como o
+`kind` em `cover.show`; `content` é `logo`, `texto`, `logo+texto` ou `nada`;
+`mute` cala os microfones enquanto ela está no ar. Ficam em `covers.custom`
+(até 24) e só mudam por `cover.save` e `cover.remove`: `covers.set` não mexe
+nelas. A que está no ar não pode ser excluída.
 
 ## Descoberta na rede
 

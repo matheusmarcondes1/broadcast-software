@@ -6,6 +6,8 @@
  * cel.entrar({ kind, name, device, id, trusted, enviar, fechar }) devolve um
  * cliente com .receber(mensagem) e .sair(). enviar recebe texto ou binário.
  */
+import { CORES, linha, manchas } from "./linha.mjs";
+
 export const PIN = "246810";
 const agora = () => Math.floor(Date.now() / 1000);
 const mic = (id, label, extra = {}) => ({ id, label, available: true, muted: false, gainDb: 0, highPass: true, gate: false, battery: null, note: null, ...extra });
@@ -29,10 +31,11 @@ export function estadoInicial() {
     moves: [{ id: "varre", name: "Varredura lenta", loop: true, steps: [{ yaw: -30, pitch: 2, zoom: 1.2, ms: 6000, holdMs: 1000 }, { yaw: 30, pitch: 2, zoom: 1.2, ms: 6000, holdMs: 1000 }] }],
     gimbal: { state: "pronto", name: "OM7-3F2A", found: [], battery: 81, yaw: 0, pitch: 0, calibrated: true, moving: false, runningMove: null, error: null },
     gimbalSettings: { device: "OM7-3F2A", autoConnect: true, speed: 0.55, invertPitch: false },
-    covers: { background: "ceu", texts: { texto: { title: "Já voltamos", subtitle: "Estamos ajustando a câmera.", extra: "" }, abertura: { title: "NeuroDynamics ao vivo", subtitle: "Conversa aberta com a equipe", extra: "" } }, lang: "pt", uploaded: [], logoBug: false, fadeMs: 600 },
+    covers: { background: "ceu", texts: { texto: { title: "Já voltamos", subtitle: "Estamos ajustando a câmera.", extra: "" }, abertura: { title: "NeuroDynamics ao vivo", subtitle: "Conversa aberta com a equipe", extra: "" } }, lang: "pt", uploaded: [], custom: [{ id: "mix-logo", name: "Logo", background: "linha-verde", content: "logo", title: "", subtitle: "", mute: true }], logoBug: false, fadeMs: 600 },
     backgrounds: [
       { id: "ceu", name: "Céu", kind: "gerado", style: "ceu", family: "cortex", file: null },
       { id: "preto", name: "Preto", kind: "gerado", style: "chapado", family: "sulco", file: null },
+      ...[["linha-verde", "Linha verde"], ["linha-preta", "Linha preta"], ["linha-branca", "Linha branca"]].map(([id, name]) => ({ id, name, kind: "gerado", style: "linha", family: "cortex", file: null })),
     ],
     cover: null,
     lowerThirds: [{ name: "Ana Ribeiro", role: "Neurocientista, NeuroDynamics" }, { name: "Bruno Lima", role: "Engenharia de produto" }],
@@ -89,6 +92,13 @@ export function criarCelular() {
   /* ---------------- comandos ---------------- */
   let joy = { x: 0, y: 0 }, giro = 0, anim = null, passo = null;
 
+  /** Põe uma tela no ar, como está nas configurações. */
+  function noAr(kind) {
+    const { espera, ...k } = telaDe(state, { kind });
+    state.cover = { ...k, title: espera ? "" : k.title, subtitle: espera ? "" : k.subtitle, lang: state.covers.lang };
+    state.audio.coverMuted = MUDAS.includes(kind) || state.covers.custom.some((m) => m.id === kind && m.mute);
+  }
+
   function comando(m, c) {
     const S = state;
     switch (m.c) {
@@ -111,9 +121,11 @@ export function criarCelular() {
       case "gimbal.settings": S.gimbalSettings = m.gimbal; break;
       case "zoom.rate": giro = m.r ?? 0; if (giro) S.activeScene = null; return null;
       case "zoom.set": S.activeScene = null; irAte(S.gimbal.yaw, S.gimbal.pitch, m.zoom, m.ms ?? 400, false); break;
-      case "cover.show": S.cover = { kind: m.kind, title: S.covers.texts[m.kind]?.title ?? "", subtitle: S.covers.texts[m.kind]?.subtitle ?? "", background: S.covers.background, extra: S.covers.texts[m.kind]?.extra ?? "", lang: S.covers.lang }; S.audio.coverMuted = MUDAS.includes(m.kind); break;
+      case "cover.show": noAr(m.kind); break;
       case "cover.hide": S.cover = null; S.audio.coverMuted = false; break;
-      case "covers.set": S.covers = { ...m.covers, uploaded: S.covers.uploaded }; break;
+      case "covers.set": S.covers = { ...m.covers, uploaded: S.covers.uploaded, custom: S.covers.custom }; if (S.cover) noAr(S.cover.kind); break;
+      case "cover.save": { const i = S.covers.custom.findIndex((x) => x.id === m.cover.id); if (i < 0) S.covers.custom.push(m.cover); else S.covers.custom[i] = m.cover; if (S.cover?.kind === m.cover.id) noAr(m.cover.id); break; }
+      case "cover.remove": if (S.cover?.kind === m.id) return "Tire a combinação do ar antes de excluir"; S.covers.custom = S.covers.custom.filter((x) => x.id !== m.id); break;
       case "background.remove": S.covers.uploaded = S.covers.uploaded.filter((b) => b.id !== m.id); S.backgrounds = S.backgrounds.filter((b) => b.id !== m.id); break;
       case "sting.play": S.stingPlaying = true; publicar(); setTimeout(() => { S.stingPlaying = false; publicar(); }, 1600); return null;
       case "lt.show": S.lowerThird = { name: m.name, role: m.role ?? "" }; break;
@@ -226,13 +238,54 @@ const ESPERA = {
   pt: { breve: ["Iniciaremos em breve", "Já já a transmissão começa."], voltamos: ["Voltamos já", "Fique por aqui."], pausa: ["Intervalo", "Voltamos em instantes."], fim: ["Obrigado por assistir", "Até a próxima."], tecnico: ["Estamos ajustando o sinal", "Já voltamos."] },
   en: { breve: ["Starting soon", "We'll be live in a moment."], voltamos: ["We'll be right back", "Stay with us."], pausa: ["Intermission", "Back in a few minutes."], fim: ["Thanks for watching", "See you next time."], tecnico: ["Adjusting the signal", "Back in a moment."] },
 };
-const acaso = (i, k) => Math.abs((Math.sin((i + 1) * k) * 43758.5453) % 1);
+export const acaso = (i, k) => Math.abs((Math.sin((i + 1) * k) * 43758.5453) % 1);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
+/** A tela [kind] como está nas configurações, com o que a prévia pedir por cima: uma das que vêm com o app ou uma combinação. */
+export function telaDe(state, { kind = "voltamos", bg, title, subtitle, extra, lang, content } = {}) {
+  const c = state.covers, mix = c.custom.find((m) => m.id === kind), t = mix ?? c.texts[kind], espera = (ESPERA[lang ?? c.lang] ?? ESPERA.pt)[kind];
+  return { kind, espera: !!espera, title: espera?.[0] ?? title ?? t?.title ?? "", subtitle: espera?.[1] ?? subtitle ?? t?.subtitle ?? "", extra: extra ?? t?.extra ?? "", background: bg ?? mix?.background ?? c.background, content: content ?? mix?.content ?? "" };
+}
+
+/** As telas sobre a linha e as combinações: o que vai no alto, à esquerda, e na abertura embaixo. Medidas de video/Overlays.kt. */
+export function disposicao(k, W, H, larg) {
+  const u = Math.min(W, H) / 100, m = 7 * u, alto = H > W * 1.1, conteudo = k.content || (k.kind === "fundo" ? "nada" : "logo+texto"), zonas = [], textos = [];
+  let logo = null;
+  const poeLogo = (l) => { logo = { x: m, y: m, l, a: l * 205 / 1200 }; zonas.push([m, m, l, logo.a]); };
+  const quebra = (t, max, tam, peso) => { const o = []; for (const p of t.split(/\s+/).filter(Boolean)) { const n = o.length ? `${o.at(-1)} ${p}` : p; if (!o.length || larg(n, tam, peso) > max) o.push(p); else o[o.length - 1] = n; } return o; };
+  const bloco = (t, y, tam, peso, passo, max) => { const ls = quebra(t, max, tam, peso); ls.forEach((l, i) => textos.push({ t: l, x: m, y: y + tam * .88 + i * tam * passo, tam, peso })); if (ls.length) zonas.push([m, y, Math.max(...ls.map((l) => larg(l, tam, peso))), ls.length * tam * passo]); return y + ls.length * tam * passo; };
+  if (conteudo === "nada") return { zonas, textos, logo, op: {} };
+  if (k.kind === "abertura") {
+    poeLogo(26 * u); const max = Math.min(W - 2 * m, 130 * u), partes = [[k.title, 10 * u, 500, 1], [k.subtitle, 3 * u, 400, 1.4], [k.extra, 2.2 * u, 400, 1.4]].filter(([t]) => t);
+    let y = H - m - partes.reduce((s, [t, tam, peso, p]) => s + quebra(t, max, tam, peso).length * tam * p, 0) - 1.8 * u * (partes.length - 1);
+    for (const [t, tam, peso, p] of partes) y = bloco(t, y, tam, peso, p, max) + 1.8 * u;
+    return { zonas, textos, logo, op: { centro: H > W ? .42 : .40, semente: 4 } };
+  }
+  let y = m; if (conteudo.includes("logo")) { poeLogo(40.5 * u); y += logo.a + (alto ? 8 : 6) * u; }
+  if (conteudo.includes("texto")) { const T = Math.min(W, H * 1.3) * (alto ? .098 : .062); if (k.title) y = bloco(k.title, y, T, 500, 1.04, W - 2 * m) + T * .45; if (k.subtitle) bloco(k.subtitle, y, T * .42, 400, 1.4, W - 2 * m); }
+  return { zonas, textos, logo, op: {} };
+}
+
+/** Os 1.674 círculos em traços de ponta redonda, juntos por tamanho e opacidade: um quinto do peso de um <circle> para cada. */
+function pontosSvg(pontos, cor) {
+  const g = new Map(); for (const [x, y, r, o] of pontos) { const k = `${(r * 2).toFixed(1)}|${(Math.round(o * 25) / 25).toFixed(2)}`; g.set(k, `${g.get(k) ?? ""}M${x.toFixed(1)} ${y.toFixed(1)}h0`); }
+  return `<g stroke="${cor}" stroke-linecap="round" fill="none">${[...g].map(([k, d]) => { const [l, o] = k.split("|"); return `<path d="${d}" stroke-width="${l}" opacity="${o}"/>`; }).join("")}</g>`;
+}
+
+function telaNova(k, W, H, tempo, png) {
+  const cor = CORES[k.background], d = disposicao(k, W, H, (t, tam) => t.length * tam * .5), n = (v) => v.toFixed(2);
+  const fundo = cor ? manchas(k.background, tempo).map(([x, y, rx, ry, c, f], i) => `<radialGradient id="m${i}"><stop stop-color="${c}" stop-opacity="${f}"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient><ellipse cx="${n(x * W)}" cy="${n(y * H)}" rx="${n(rx * W)}" ry="${n(ry * H)}" fill="url(#m${i})"/>`).join("") + pontosSvg(linha(W, H, { zonas: d.zonas, ...d.op })(tempo), cor.ponto)
+    : k.background === "ceu" ? Array.from({ length: 26 }, (_, i) => `<circle cx="${n(acaso(i, 12.9898) * W)}" cy="${n(acaso(i, 78.233) * H)}" r=".6" fill="${i % 7 ? "#E8EDEB" : "#CEDC00"}" opacity=".35"/>`).join("") : "";
+  const logo = d.logo && png ? `<filter id="t"><feFlood flood-color="${cor?.ponto ?? "#fff"}"/><feComposite in2="SourceAlpha" operator="in"/></filter><image href="${png}" x="${n(d.logo.x)}" y="${n(d.logo.y)}" width="${n(d.logo.l)}" height="${n(d.logo.a)}" filter="url(#t)"/>` : "";
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><rect width="${W}" height="${H}" fill="${cor?.base ?? "#050807"}"/>${fundo}${logo}${d.textos.map((t) => `<text x="${n(t.x)}" y="${n(t.y)}" fill="${cor?.tinta ?? "#fff"}" font-family="Archivo, sans-serif" font-weight="${t.peso}" letter-spacing="${t.peso > 400 ? "-.03em" : 0}" font-size="${n(t.tam)}">${esc(t.t)}</text>`).join("")}</svg>`;
+}
+
 /** A tela como no kit da marca: quase tudo preto, a malha, o filete e o texto no meio; abertura e texto à esquerda. */
-export function telaSvg(state, { kind = "voltamos", bg, title, subtitle, extra, lang, tempo = 0 } = {}) {
+export function telaSvg(state, { kind = "voltamos", bg, title, subtitle, extra, lang, content, tempo = 0 } = {}, /** a logo em branco, como data: */ png = "") {
   const vert = state.video.orientation === "vertical";
   const [W, H] = vert ? [270, 480] : [480, 270], q = Math.min(W, H) / 100;
+  const k = telaDe(state, { kind, bg, title, subtitle, extra, lang, content });
+  if (kind !== "preto" && (k.content || CORES[k.background])) return telaNova(k, W, H, tempo || 2.2, png);
   const t = state.covers.texts[kind];
   const espera = (ESPERA[lang ?? state.covers.lang] ?? ESPERA.pt)[kind];
   const [a, b] = espera ?? (kind === "fundo" || kind === "preto" ? ["", ""] : [title ?? t?.title ?? "", subtitle ?? t?.subtitle ?? ""]);

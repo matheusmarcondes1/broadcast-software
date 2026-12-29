@@ -35,6 +35,7 @@ import dev.neurodynamics.broadcaster.video.CameraOption
 import dev.neurodynamics.broadcaster.video.CameraSource
 import dev.neurodynamics.broadcaster.video.CoverSpec
 import dev.neurodynamics.broadcaster.video.ESPERA
+import dev.neurodynamics.broadcaster.video.spec
 import dev.neurodynamics.broadcaster.video.Overlays
 import dev.neurodynamics.broadcaster.video.Renderer
 import dev.neurodynamics.broadcaster.video.VideoEncoder
@@ -435,15 +436,13 @@ class Engine private constructor(private val context: Context) {
         val c = settings.covers
         // os nomes da versão anterior
         val k = when (kind) { "comeca" -> "breve"; "intervalo" -> "pausa"; "encerramento" -> "fim"; else -> kind }
-        val spec = k?.let {
-            val t = if (it in ESPERA) null else c.texts[it]
-            CoverSpec(it, t?.title ?: "", t?.subtitle ?: "", c.background, t?.extra ?: "", c.lang)
-        }
+        val spec = k?.let { c.spec(it) }
+        val muda = spec != null && (spec.kind in ESPERA || spec.kind == "preto" || spec.kind == "fundo" || c.custom.any { it.id == spec.kind && it.mute })
         val apply = {
             cover = spec
             renderer.setCover(spec, if (sting) 0 else c.fadeMs)
-            // nas telas de espera, os microfones ficam mudos (se a configuração pedir)
-            audio.coverMuted = spec != null && settings.audio.muteOnCover && (spec.kind in ESPERA || spec.kind == "preto" || spec.kind == "fundo")
+            // nas telas de espera e nas combinações mudas, os microfones ficam mudos (se a configuração pedir)
+            audio.coverMuted = settings.audio.muteOnCover && muda
             dirty = true
         }
         if (sting) playSting(apply) else apply()
@@ -486,10 +485,27 @@ class Engine private constructor(private val context: Context) {
 
     fun setCovers(c: CoverSettings) = handler.post {
         val old = settings.covers
-        store.update { it.copy(covers = c.copy(uploaded = old.uploaded)) }
+        store.update { it.copy(covers = c.copy(uploaded = old.uploaded, custom = old.custom)) }
         if (c.logoBug != logoBug) setLogoBug(c.logoBug)
         // a tela no ar com o texto ou o fundo novo
         cover?.let { cur -> if (c.texts != old.texts || c.background != old.background || c.lang != old.lang) showCover(cur.kind) }
+        dirty = true
+    }
+
+    /** Guarda uma combinação: nova, ou no lugar da que tem o mesmo id. A que está no ar muda na hora. */
+    fun saveCustomCover(m: CustomCover) = handler.post {
+        val nova = m.copy(name = m.name.trim().take(32).ifBlank { "Tela" }, title = m.title.trim().take(60), subtitle = m.subtitle.trim().take(90))
+        val lista = settings.covers.custom
+        if (lista.none { it.id == nova.id } && lista.size >= 24) { toast("O limite é de 24 combinações", "erro"); return@post }
+        store.update { it.copy(covers = it.covers.copy(custom = if (lista.any { x -> x.id == nova.id }) lista.map { x -> if (x.id == nova.id) nova else x } else lista + nova)) }
+        if (cover?.kind == nova.id) showCover(nova.id)
+        dirty = true
+    }
+
+    /** Exclui uma combinação. A que está no ar fica: a câmera não pode aparecer por engano. */
+    fun removeCustomCover(id: String) = handler.post {
+        if (cover?.kind == id) { toast("Tire a combinação do ar antes de excluir", "erro"); return@post }
+        store.update { it.copy(covers = it.covers.copy(custom = it.covers.custom.filter { x -> x.id != id })) }
         dirty = true
     }
 
@@ -512,7 +528,8 @@ class Engine private constructor(private val context: Context) {
     fun removeBackground(id: String) = handler.post {
         val bg = settings.covers.uploaded.firstOrNull { it.id == id } ?: return@post
         bg.file?.let { File(overlays.uploadDir, it).delete() }
-        store.update { s -> s.copy(covers = s.covers.copy(uploaded = s.covers.uploaded - bg, background = if (s.covers.background == id) "ceu" else s.covers.background)) }
+        store.update { s -> s.copy(covers = s.covers.copy(uploaded = s.covers.uploaded - bg, background = if (s.covers.background == id) "ceu" else s.covers.background,
+            custom = s.covers.custom.map { if (it.background == id) it.copy(background = "ceu") else it })) }
         overlays.uploaded = settings.covers.uploaded
         dirty = true
     }

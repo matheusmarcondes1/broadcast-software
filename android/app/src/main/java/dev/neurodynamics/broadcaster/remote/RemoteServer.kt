@@ -16,7 +16,7 @@ import dev.neurodynamics.broadcaster.core.VitalPoint
 import dev.neurodynamics.broadcaster.core.Want
 import dev.neurodynamics.broadcaster.core.json
 import dev.neurodynamics.broadcaster.media.MediaItem
-import dev.neurodynamics.broadcaster.video.CoverSpec
+import dev.neurodynamics.broadcaster.video.spec
 import dev.neurodynamics.broadcaster.video.esperaAsset
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
@@ -227,9 +227,10 @@ class RemoteServer(private val context: Context, private val core: Engine, priva
                     val kind = q["kind"] ?: "voltamos"
                     val lang = q["lang"] ?: s.covers.lang
                     val (w, h) = thumbSize(q["w"]?.toIntOrNull())
-                    val video = esperaAsset(kind, lang, h > w)
-                    val t = s.covers.texts[kind]
-                    val spec = CoverSpec(kind, q["title"] ?: t?.title ?: "", q["subtitle"] ?: t?.subtitle ?: "", q["bg"] ?: s.covers.background, q["extra"] ?: t?.extra ?: "", lang)
+                    val salva = s.covers.spec(kind)
+                    val spec = salva.copy(title = q["title"] ?: salva.title, subtitle = q["subtitle"] ?: salva.subtitle, background = q["bg"] ?: salva.background,
+                        extra = q["extra"] ?: salva.extra, lang = lang, content = q["content"] ?: salva.content)
+                    val video = esperaAsset(spec, h > w)
                     val key = if (video != null) "v:$video:$w" else "c:$spec:$w:$h:${s.covers.uploaded.size}"
                     val bytes = thumbs.get(key) ?: withContext(Dispatchers.Default) {
                         val frame = video?.let { videoFrame(it, w, h) }

@@ -8,6 +8,7 @@ import { MiniTela } from "@/shared/Miniatura";
 import { Fundos, versaoDas } from "@/shared/Telas";
 import { Linha, LinhaChave, Opcoes } from "@/ui/controles";
 import { aviso, perguntar } from "@/ui/recado";
+import { Combinacoes } from "./Combinacoes";
 
 export function Telas() {
   const c = useEngine((s) => s.covers, null as CoverSettings | null);
@@ -18,7 +19,8 @@ export function Telas() {
         <Textos kind="abertura" titulo="Abertura" c={c} />
         <Textos kind="texto" titulo="Texto livre" c={c} />
       </div>
-      <Secao titulo="Fundo" info="Vale para a abertura, o texto livre e só o fundo." acoes={<Enviar />}>
+      <Combinacoes c={c} />
+      <Secao titulo="Fundo" info="A linha vale para todas as telas. Os outros fundos, para a abertura, o texto livre e só o fundo." acoes={<Enviar />}>
         <Fundos onApagar={async (b) => { if (await perguntar(`Excluir ${b.name}?`, "A imagem sai do celular.", { sim: "Excluir imagem", perigo: true })) cmd("background.remove", { id: b.id }); }} />
       </Secao>
       <Secao titulo="Em todas as telas">

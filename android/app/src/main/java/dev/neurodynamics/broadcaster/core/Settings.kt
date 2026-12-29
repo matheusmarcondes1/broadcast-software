@@ -113,7 +113,7 @@ data class Background(
     val name: String,
     /** "gerado" ou "imagem" */
     val kind: String = "gerado",
-    /** gerado: campo, grade, ondas, orbita, chapado */
+    /** gerado: ceu, chapado ou linha */
     val style: String = "campo",
     /** a família de cor da marca (cortex, retina, nexo, ion, ritmo, iris, sulco) */
     val family: String = "cortex",
@@ -122,13 +122,31 @@ data class Background(
 )
 
 /**
+ * Uma combinação: a tela que o estúdio monta com um fundo e o que vai por
+ * cima dele. O [id] começa com "mix-" e vale como o kind em cover.show.
+ */
+@Serializable
+data class CustomCover(
+    val id: String,
+    val name: String,
+    val background: String = "linha-verde",
+    /** o que vai por cima: logo, texto, logo+texto ou nada */
+    val content: String = "logo",
+    val title: String = "",
+    val subtitle: String = "",
+    /** cala os microfones enquanto está no ar, como as telas de espera */
+    val mute: Boolean = true,
+)
+
+/**
  * As telas. As de espera (breve, voltamos, pausa, fim, tecnico) são os
- * laços de vídeo do kit da marca, com os textos do kit; "texto" é a tela de
- * espera com texto livre e "abertura" o cartão de título.
+ * laços de vídeo do kit da marca, com os textos do kit, ou os mesmos textos
+ * sobre a linha, quando ela é o fundo; "texto" é a tela de espera com texto
+ * livre, "abertura" o cartão de título e [custom] as combinações.
  */
 @Serializable
 data class CoverSettings(
-    /** o fundo do texto livre, da abertura e de "só o fundo": ceu, preto ou uma imagem enviada */
+    /** ceu, preto ou uma imagem enviada (texto livre, abertura e "só o fundo"); linha-verde, linha-preta ou linha-branca (todas as telas) */
     val background: String = "ceu",
     val texts: Map<String, CoverText> = mapOf(
         "texto" to CoverText("Já voltamos", "Estamos ajustando a câmera."),
@@ -137,6 +155,7 @@ data class CoverSettings(
     /** o idioma das telas de espera: pt ou en */
     val lang: String = "pt",
     val uploaded: List<Background> = emptyList(),
+    val custom: List<CustomCover> = listOf(CustomCover("mix-logo", "Logo")),
     val logoBug: Boolean = false,
     val fadeMs: Int = 600,
 )

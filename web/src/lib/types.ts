@@ -98,16 +98,22 @@ export interface CoverText { title: string; subtitle: string; extra: string }
 
 export interface Background { id: string; name: string; kind: "gerado" | "imagem"; style: string; family: string; file?: string | null }
 
+/** O que vai por cima do fundo numa combinação. */
+export type Conteudo = "logo" | "texto" | "logo+texto" | "nada";
+/** Uma combinação: a tela que o estúdio monta com um fundo e o que vai por cima. O id ("mix-…") vale como o kind em cover.show. */
+export interface CustomCover { id: string; name: string; background: string; content: Conteudo; title: string; subtitle: string; mute: boolean }
+
 export interface CoverSettings {
   background: string;
   texts: Record<string, CoverText>;
   lang: "pt" | "en" | string;
   uploaded: Background[];
+  custom: CustomCover[];
   logoBug: boolean;
   fadeMs: number;
 }
 
-export interface CoverSpec { kind: string; title: string; subtitle: string; background: string; extra: string; lang: string }
+export interface CoverSpec { kind: string; title: string; subtitle: string; background: string; extra: string; lang: string; content: string }
 
 export interface LowerThird { name: string; role: string }
 export interface LowerThirdStyle { estilo: "escuro" | "claro"; position: "esq" | "dir" }

@@ -2,6 +2,7 @@ package dev.neurodynamics.broadcaster.remote
 
 import dev.neurodynamics.broadcaster.core.AudioSettings
 import dev.neurodynamics.broadcaster.core.CoverSettings
+import dev.neurodynamics.broadcaster.core.CustomCover
 import dev.neurodynamics.broadcaster.core.Engine
 import dev.neurodynamics.broadcaster.core.GimbalSettings
 import dev.neurodynamics.broadcaster.core.LowerThird
@@ -58,6 +59,12 @@ object Commands {
             "cover.show" -> e.showCover(m.str("kind") ?: return "falta kind", m.b("sting") ?: false)
             "cover.hide" -> e.showCover(null, m.b("sting") ?: false)
             "covers.set" -> e.setCovers(m.obj("covers", CoverSettings.serializer()) ?: return "falta covers")
+            "cover.save" -> {
+                val x = m.obj("cover", CustomCover.serializer()) ?: return "falta cover"
+                if (!x.id.startsWith("mix-")) return "o id de uma combinação começa com mix-"
+                e.saveCustomCover(x)
+            }
+            "cover.remove" -> e.removeCustomCover(m.str("id") ?: return "falta id")
             "background.remove" -> e.removeBackground(m.str("id") ?: return "falta id")
             "sting.play" -> e.playSting()
             "lt.show" -> e.showLowerThird(LowerThird(m.str("name") ?: return "falta name", m.str("role") ?: ""))

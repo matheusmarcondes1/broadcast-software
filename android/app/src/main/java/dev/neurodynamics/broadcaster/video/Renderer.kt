@@ -41,6 +41,7 @@ class Renderer(private val context: Context, private val overlays: Overlays) {
     private lateinit var egl: EglCore
     private lateinit var oes: QuadProgram
     private lateinit var tex2d: QuadProgram
+    private lateinit var linhas: LinhaProgram
     private var camTex = 0
     lateinit var cameraTexture: SurfaceTexture
         private set
@@ -78,7 +79,7 @@ class Renderer(private val context: Context, private val overlays: Overlays) {
     private var previewW = 0
     private var previewH = 0
 
-    // telas: um bitmap desenhado no celular ou um laço de vídeo da marca
+    // telas: um bitmap desenhado no celular, um laço de vídeo da marca ou a linha animada (com o bitmap por cima)
     private inner class Loop(asset: String) {
         val tex = newExternalTexture()
         val st = SurfaceTexture(tex)
@@ -107,7 +108,7 @@ class Renderer(private val context: Context, private val overlays: Overlays) {
             player.release(); surface.release(); st.release(); deleteTexture(tex)
         }
     }
-    private class Layer(val spec: CoverSpec, val tex: Int, val loop: Any? = null)
+    private class Layer(val spec: CoverSpec, val tex: Int, val loop: Any? = null, val linha: LinhaNoAr? = null)
     private var cover: Layer? = null
     private var prevCover: Layer? = null
     private var coverStartNs = 0L
@@ -195,6 +196,7 @@ class Renderer(private val context: Context, private val overlays: Overlays) {
         egl = EglCore()
         oes = QuadProgram(true)
         tex2d = QuadProgram(false)
+        linhas = LinhaProgram()
         camTex = newExternalTexture()
         cameraTexture = SurfaceTexture(camTex).apply {
             setOnFrameAvailableListener({ onCameraFrame() }, handler)
@@ -242,8 +244,20 @@ class Renderer(private val context: Context, private val overlays: Overlays) {
             return
         }
         val w = outW; val h = outH
+        val cor = spec.linha
+        if (cor != null) {
+            bg.execute {
+                val tela = try { overlays.sobreLinha(spec, cor, w, h) } catch (e: Exception) { Logs.e("Tela na linha", e); null }
+                handler.post {
+                    if (coverSpec != spec || tela == null) { tela?.cima?.recycle(); return@post }
+                    val tex = tela.cima?.let { b -> bitmapTexture(b).also { b.recycle() } } ?: 0
+                    startCover(Layer(spec, tex, linha = LinhaNoAr(tela.cor, tela.linha)), fade)
+                }
+            }
+            return
+        }
         // as telas de espera da marca são laços de vídeo: a fusão começa quando chega o primeiro quadro
-        val video = esperaAsset(spec.kind, spec.lang, h > w)?.takeIf { spec.title.isBlank() && spec.subtitle.isBlank() && assetExists(it) }
+        val video = esperaAsset(spec, h > w)?.takeIf { spec.title.isBlank() && spec.subtitle.isBlank() && assetExists(it) }
         if (video != null) {
             handler.post {
                 if (coverSpec != spec) return@post
@@ -438,6 +452,12 @@ class Renderer(private val context: Context, private val overlays: Overlays) {
         loop?.update()
         if (alpha <= 0f) return
         if (loop != null) { if (loop.hasFrame) oes.draw(loop.tex, loop.m, alpha = alpha); return }
+        if (l.linha != null) {
+            // o relógio é um só: ao trocar de tela na mesma linha, os círculos seguem de onde estavam
+            linhas.draw(l.linha, now / 1e9, outW, outH, alpha)
+            if (l.tex != 0) tex2d.draw(l.tex, TexMath.plain(true), alpha = alpha)
+            return
+        }
         tex2d.draw(l.tex, TexMath.plain(true), alpha = alpha)
         if (l.spec.kind == "logo" && logoTex != 0) {
             // a logo passeia devagar pela tela, quicando nas bordas
@@ -650,7 +670,7 @@ class Renderer(private val context: Context, private val overlays: Overlays) {
                 listOfNotNull(cover, prevCover).forEach { freeLayer(it) }
                 tarja?.let { freeTarja(it) }; deleteTexture(ruleTex); deleteTexture(logoTex); deleteTexture(stingTex)
                 cameraTexture.release()
-                oes.release(); tex2d.release()
+                oes.release(); tex2d.release(); linhas.release()
                 egl.release()
             }
         } catch (e: Exception) {

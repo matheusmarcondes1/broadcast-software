@@ -13,6 +13,8 @@ import { criarCelular, GALERIA, PIN, telaSvg } from "./celular.mjs";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const assets = path.resolve(here, "../../android/app/src/main/assets");
 const dist = path.resolve(here, "../dist");
+/* a logo das telas novas, dentro do SVG */
+const LOGO = `data:image/png;base64,${fs.readFileSync(path.join(assets, "logos/imagotipo-branco.png")).toString("base64")}`;
 const PORT = Number(process.env.PORT ?? 8090);
 const SERVE_DIST = process.argv.includes("--dist");
 const TOKEN = "mock-token";
@@ -82,7 +84,7 @@ const server = http.createServer((req, res) => {
     if (p === "/api/state") return json(res, 200, state);
     if (p === "/api/vitals") return json(res, 200, vitals);
     if (p === "/api/program.jpg" || p === "/api/camera.jpg") { res.writeHead(200, { "Content-Type": "image/jpeg" }); return res.end(frames()[p.includes("program") ? "program" : "camera"]); }
-    if (p === "/api/cover.jpg") { res.writeHead(200, { "Content-Type": "image/svg+xml", "Cache-Control": "no-cache" }); return res.end(telaSvg(state, Object.fromEntries(url.searchParams))); }
+    if (p === "/api/cover.jpg") { res.writeHead(200, { "Content-Type": "image/svg+xml", "Cache-Control": "no-cache" }); return res.end(telaSvg(state, Object.fromEntries(url.searchParams), LOGO)); }
     if (p === "/api/gallery") return json(res, 200, GALERIA());
     if (p.startsWith("/api/gallery/") && p.endsWith("thumb.jpg")) { res.writeHead(200, { "Content-Type": "image/jpeg" }); return res.end(frames().camera); }
     if (p === "/api/cmd" && req.method === "POST") {

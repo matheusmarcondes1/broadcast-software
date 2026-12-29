@@ -13,4 +13,4 @@ export function Miniatura({ src }: { src: string }) {
 }
 
 /** A tela como vai ao ar, desenhada pelo celular. v muda quando o texto ou o fundo muda. */
-export const MiniTela = (p: { kind: string; w?: number; lang?: string; bg?: string; v?: string }) => <Miniatura src={api("/api/cover.jpg", { w: 320, ...p })} />;
+export const MiniTela = (p: { kind: string; w?: number; lang?: string; bg?: string; content?: string; title?: string; subtitle?: string; v?: string }) => <Miniatura src={api("/api/cover.jpg", { w: 320, ...p })} />;
